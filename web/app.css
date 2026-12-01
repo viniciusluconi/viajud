@@ -1305,9 +1305,40 @@ a.chat-anexo:hover { background: var(--muted); }
 .cp-rodape { justify-content: space-between; }
 .cp-situacao { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .chat-proposta.descartada { opacity: .7; }
+
+/* Peça gerada pelo chat: cartão compacto com os arquivos (PDF abre no visualizador, DOCX baixa) */
+.chat-peca { display: grid; gap: 8px; width: fit-content; max-width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--card, var(--background)); }
+.cp-linha { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; }
+.cp-linha > .icone-mdi { flex: none; font-size: 15px; color: var(--texto-primario); }
+.cp-linha > strong { flex: none; font-weight: 600; }
+.cp-resumo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
+.cp-resumo::before { content: "·"; margin-right: 6px; }
+.chat-peca .erro-texto { color: var(--destructive); white-space: normal; }
+.chat-arquivos { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-arquivo { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 280px; height: 36px; padding: 0 10px 0 5px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--foreground); text-align: left;
+  font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: background-color .15s; }
+.chat-arquivo:hover { background: var(--muted); text-decoration: none; }
+.chat-arquivo:focus-visible { outline: none; box-shadow: var(--anel); }
+.ca-icone { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 6px; color: #fff;
+  font-size: 8.5px; font-weight: 700; letter-spacing: .02em; }
+.ca-icone.pdf { background: oklch(0.577 0.215 27.3); }
+.ca-icone.docx { background: oklch(0.546 0.2 262.9); }
+.ca-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-modal-pdf { width: min(1000px, calc(100% - 32px)); height: calc(100dvh - 48px); max-height: none; display: flex;
+  flex-direction: column; }
+.chat-modal-pdf:not([open]) { display: none; }
+.chat-modal-pdf > .cab { flex: none; }
+.chat-modal-pdf > .cab h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-modal-pdf > .cab .linha { flex: none; flex-wrap: nowrap; }
+.chat-modal-pdf > .corpo { flex: 1; min-height: 0; display: flex; padding: 0; overflow: hidden; }
+.chat-modal-pdf .visualizador { display: flex; flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; box-shadow: none; }
 @media (max-width: 760px) {
   .chat-coluna { min-height: calc(100dvh - var(--altura-cabecalho) - 260px); }
   .chat-msg.usuario { max-width: 92%; }
+  .chat-arquivo { max-width: 100%; }
+  .chat-modal-pdf { width: calc(100% - 12px); height: calc(100dvh - 12px); }
   .chat-rodape { display: none; }
   .chat-sugestoes { mask-image: linear-gradient(to right, #000 85%, transparent); padding-right: 24px; }
 }

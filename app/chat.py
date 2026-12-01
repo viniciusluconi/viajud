@@ -3,9 +3,9 @@
 A conversa roda no mesmo Claude Code da geração das peças (pasta motor/, mesmo modelo e mesmo esforço), com as
 ferramentas de leitura do processo oferecidas pelo servidor MCP de chat_ferramentas.py.
 
-O chat não protocola, não dá ciência, não renuncia e não gera a peça sozinho. Quando o usuário quer uma peça, a IA
-chama `propor_peca`, a conversa mostra a proposta e o usuário confirma. A geração é a mesma do botão das intimações
-(pipeline.processar): as mesmas instruções, a matriz, os modelos, as regras aprendidas, o cálculo e o timbrado.
+O chat não protocola, não dá ciência e não renuncia. Quando o usuário pede a peça, a IA chama `gerar_peca` e a geração
+começa na hora, pela mesma função do botão das intimações (pipeline.processar): as mesmas instruções, a matriz, os
+modelos, as regras aprendidas, o cálculo e o timbrado. O cartão da peça na conversa entrega o PDF e o DOCX.
 
 Cada resposta roda numa thread própria e grava os eventos num buffer em memória (`Turno`). O navegador acompanha pelo
 fluxo SSE e pode se reconectar no meio sem perder nada; a mensagem final fica no banco.
@@ -300,11 +300,12 @@ imagens podem ser abertas com Read).
 
 ## Limites
 - Você não protocola, não dá ciência, não renuncia a prazo e não acessa o Projudi nem o eproc.
-- Você não entrega a peça final na conversa. Quando o usuário pedir a peça ou uma nova versão (ou concordar com a sua \
-sugestão de gerar), chame a ferramenta propor_peca com uma orientação completa e autossuficiente: a providência, os \
-pedidos, os fundamentos combinados, os fatos e valores informados na conversa e os arquivos enviados que devem ir para \
-a peça. O Viajud mostra a proposta e o usuário confirma. A geração segue as mesmas instruções, modelos e regras do \
-botão das intimações. Trechos curtos para discutir a redação podem ir na conversa.
+- Você não redige a peça final na conversa. Quando o usuário pedir a peça ou uma nova versão (ou concordar com a sua \
+sugestão de gerar), chame a ferramenta gerar_peca uma única vez, com uma orientação completa e autossuficiente: a \
+providência, os pedidos, os fundamentos combinados, os fatos e valores informados na conversa e os arquivos enviados \
+que devem ir para a peça. A geração começa na hora, com as mesmas instruções, modelos e regras do botão das \
+intimações, e o Viajud entrega o PDF e o DOCX na conversa quando ficar pronta (alguns minutos). Depois de chamar, \
+diga em uma ou duas frases o que a peça vai pedir. Trechos curtos para discutir a redação podem ir na conversa.
 - Quando faltar informação para responder ou para orientar a peça, pergunte.
 - Data de hoje: {analise.data_extenso()}.
 """
@@ -348,7 +349,22 @@ def _situacao_propostas(cid, ate_id):
     ultima = db.um("SELECT partes FROM mensagens WHERE conversa_id=? AND papel='assistente' AND id<? "
                    "ORDER BY id DESC LIMIT 1", (cid, ate_id))
     L = []
+    r = None
     for p in (db.json_carregar(ultima["partes"], []) or []) if ultima else []:
+        if p.get("tipo") == "peca":
+            if p.get("estado") == "erro":
+                L.append(f"- A geração da peça não começou: {p.get('erro', '')}")
+                continue
+            r = r or db.um("SELECT p.versao, p.status, p.mensagem FROM processos p JOIN conversas c "
+                           "ON c.processo_id=p.id WHERE c.id=?", (cid,)) or {}
+            n = p.get("versao_esperada")
+            if (r.get("versao") or 0) >= (n or 0):
+                L.append(f"- A versão {n} da peça foi gerada e entregue ao usuário na conversa (PDF e DOCX).")
+            elif r.get("status") in EM_ANDAMENTO:
+                L.append(f"- A versão {n} da peça ainda está sendo gerada.")
+            else:
+                L.append(f"- A geração da versão {n} terminou sem peça: {r.get('mensagem') or r.get('status')}.")
+            continue
         if p.get("tipo") != "proposta":
             continue
         if p.get("estado") == "enviada":
@@ -358,7 +374,7 @@ def _situacao_propostas(cid, ate_id):
             L.append("- O usuário descartou a proposta de peça.")
         else:
             L.append("- O usuário ainda não confirmou a proposta de peça.")
-    return ("[Viajud] Situação das propostas da sua última resposta:\n" + "\n".join(L)) if L else ""
+    return ("[Viajud] Situação das peças da sua última resposta:\n" + "\n".join(L)) if L else ""
 
 
 def _mensagem_usuario(conversa, texto, anexos, msg_id):
@@ -457,8 +473,8 @@ def _rotulo_ferramenta(nome, entrada):
 class _Leitura:
     """Converte a saída stream-json do Claude Code nas partes da mensagem e nos eventos do fluxo."""
 
-    def __init__(self, turno, conversa, r):
-        self.turno, self.conversa, self.r = turno, conversa, r
+    def __init__(self, turno, conversa, r, usuario):
+        self.turno, self.conversa, self.r, self.usuario = turno, conversa, r, usuario
         self.partes = []
         self.msg_atual = None
         self.com_delta = set()
@@ -478,26 +494,29 @@ class _Leitura:
 
     def ferramenta(self, nome, entrada):
         self.produziu = True
-        if nome == PREFIXO_MCP + "propor_peca":
-            parte = self.proposta(entrada if isinstance(entrada, dict) else {})
+        if nome == PREFIXO_MCP + "gerar_peca":
+            parte = self.peca(entrada if isinstance(entrada, dict) else {})
             self.partes.append(parte)
-            self.turno.emitir("proposta", parte=parte)
+            self.turno.emitir("peca", parte=parte)
         else:
             parte = {"tipo": "atividade", "texto": _rotulo_ferramenta(nome, entrada)}
             self.partes.append(parte)
             self.turno.emitir("atividade", parte=parte)
 
-    def proposta(self, entrada):
-        r = db.um("SELECT * FROM processos WHERE id=?", (self.r["id"],)) or self.r
+    def peca(self, entrada):
+        """O usuário pediu a peça: a geração começa na hora, com a orientação redigida pela IA e os arquivos da
+        conversa que ela indicou. O cartão acompanha a geração e mostra o PDF e o DOCX da nova versão."""
         nomes = {str(n).strip().casefold() for n in entrada.get("anexos") or [] if str(n).strip()}
-        anexos = db.todos("SELECT id, nome FROM anexos WHERE conversa_id=? AND mensagem_id IS NOT NULL ORDER BY id",
-                          (self.conversa["id"],))
-        sugeridos = [a["id"] for a in anexos if a["nome"].casefold() in nomes]
-        return {"tipo": "proposta", "id": uuid.uuid4().hex[:12],
-                "orientacao": str(entrada.get("orientacao") or "").strip()[:4000],
-                "resumo": str(entrada.get("resumo") or "").strip()[:300],
-                "modo": "nova_versao" if _tem_peca(r) else "nova_peca", "versao_atual": r.get("versao") or 0,
-                "anexos": sugeridos, "estado": "pendente"}
+        anexos = [a for a in db.todos("SELECT * FROM anexos WHERE conversa_id=? AND mensagem_id IS NOT NULL ORDER BY id",
+                                      (self.conversa["id"],)) if a["nome"].casefold() in nomes]
+        parte = {"tipo": "peca", "id": uuid.uuid4().hex[:12],
+                 "orientacao": str(entrada.get("orientacao") or "").strip()[:4000],
+                 "resumo": str(entrada.get("resumo") or "").strip()[:300]}
+        try:
+            parte.update(estado="gerando", **_disparar(self.conversa, self.usuario, parte["orientacao"], anexos))
+        except Erro as e:
+            parte.update(estado="erro", erro=str(e))
+        return parte
 
     def linha(self, linha):
         try:
@@ -561,7 +580,7 @@ def _executar(turno, conversa, usuario, r, prompt, sessao_args):
     if esforco:
         args += ["--effort", esforco]
     args += sessao_args
-    leitura = _Leitura(turno, conversa, r)
+    leitura = _Leitura(turno, conversa, r, usuario)
     erros = []
     try:
         proc = subprocess.Popen(args, cwd=str(MOTOR), env=analise.ambiente(), stdin=subprocess.PIPE,
@@ -755,12 +774,9 @@ def _gravar_partes(mid, partes):
     db.executar("UPDATE mensagens SET partes=? WHERE id=?", (db.json_texto(partes), mid))
 
 
-def gerar(cid, prop_id, usuario, orientacao, salvar_regra=False, anexo_ids=()):
-    """Envia a proposta para a mesma geração do botão das intimações (pipeline.processar)."""
-    c = _conversa(cid, usuario)
-    mid, partes, prop = _achar_proposta(c["id"], prop_id)
-    if prop.get("estado") not in ("pendente", "erro"):
-        raise Erro("Esta proposta já foi usada.", 409)
+def _disparar(c, usuario, orientacao, anexos, salvar_regra=False):
+    """Começa a geração da peça pela mesma função do botão das intimações (pipeline.processar): primeira peça com a
+    orientação, nova versão como ajuste. Os arquivos escolhidos vão para escritorio/, lidos na tarefa da geração."""
     orientacao = (orientacao or "").strip()
     if len(orientacao) < 3:
         raise Erro("Descreva a orientação da peça.")
@@ -772,7 +788,6 @@ def gerar(cid, prop_id, usuario, orientacao, salvar_regra=False, anexo_ids=()):
     if not pipeline._pode_mexer(r, usuario):
         nome = (db.um("SELECT nome FROM usuarios WHERE id=?", (r["bloqueado_por"],)) or {}).get("nome")
         raise Erro(f"{nome or 'Outro usuário'} está trabalhando neste processo.", 409)
-    anexos = [_anexo(c["id"], i) for i in dict.fromkeys(int(i) for i in anexo_ids or [])]
     if any(a["mensagem_id"] is None for a in anexos):
         raise Erro("Envie o arquivo na conversa antes de incluí-lo na peça.")
     nova_versao = _tem_peca(r)
@@ -802,9 +817,19 @@ def gerar(cid, prop_id, usuario, orientacao, salvar_regra=False, anexo_ids=()):
         motivo = (f"{rel['bloqueados'][0].get('por', 'outro usuário')} está trabalhando neste processo."
                   if rel["bloqueados"] else (rel["ignorados"][0].get("motivo") if rel["ignorados"] else "recusado"))
         raise Erro(f"A geração não começou: {motivo}", 409)
-    prop.update(estado="enviada", orientacao=orientacao, salvar_regra=bool(salvar_regra and nova_versao),
-                incluidos=[a["id"] for a in anexos], versao_esperada=(r.get("versao") or 0) + 1,
-                modo="nova_versao" if nova_versao else "nova_peca", enviada_em=db.agora())
+    return {"orientacao": orientacao, "salvar_regra": bool(salvar_regra and nova_versao),
+            "incluidos": [a["id"] for a in anexos], "versao_esperada": (r.get("versao") or 0) + 1,
+            "modo": "nova_versao" if nova_versao else "nova_peca", "enviada_em": db.agora()}
+
+
+def gerar(cid, prop_id, usuario, orientacao, salvar_regra=False, anexo_ids=()):
+    """Proposta de peça das conversas antigas (antes da geração direta): o usuário confirma pelo cartão."""
+    c = _conversa(cid, usuario)
+    mid, partes, prop = _achar_proposta(c["id"], prop_id)
+    if prop.get("estado") not in ("pendente", "erro"):
+        raise Erro("Esta proposta já foi usada.", 409)
+    anexos = [_anexo(c["id"], i) for i in dict.fromkeys(int(i) for i in anexo_ids or [])]
+    prop.update(estado="enviada", **_disparar(c, usuario, orientacao, anexos, salvar_regra))
     _gravar_partes(mid, partes)
     return prop
 

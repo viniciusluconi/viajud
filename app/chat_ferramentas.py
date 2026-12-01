@@ -2,7 +2,7 @@
 
 O Claude Code sobe este processo para cada resposta do chat (chat.py, --mcp-config). O processo e a conversa vêm do
 ambiente, definido pelo servidor do Viajud: a IA só enxerga o processo da conversa. Todas as ferramentas só leem.
-`propor_peca` também não gera nada: a conversa mostra a proposta e o usuário confirma (chat.gerar).
+`gerar_peca` só confirma o pedido: quem dispara a geração é o servidor do Viajud, ao ler a chamada (chat.py).
 
 Uso (pelo Claude Code): python -m app.chat_ferramentas
 """
@@ -43,15 +43,15 @@ FERRAMENTAS = [
      "description": "Calcula o débito com o cálculo próprio do Viajud (mesmo da geração das peças): correção e "
                     "juros pelos critérios do escritório. Datas em DD/MM/AAAA ou AAAA-MM-DD.",
      "inputSchema": {"type": "object", "properties": _CALCULO, "required": ["parcelas"]}},
-    {"name": "propor_peca",
-     "description": "Propõe ao usuário gerar a peça (ou uma nova versão da peça atual) pela geração oficial do "
-                    "Viajud, com as instruções, os modelos e as regras do escritório. Não gera nada: o Viajud mostra "
-                    "a proposta e o usuário confirma. Use quando o usuário pedir a peça ou concordar em gerá-la.",
+    {"name": "gerar_peca",
+     "description": "Gera a peça agora (ou uma nova versão da peça atual) pela geração oficial do Viajud, com as "
+                    "instruções, os modelos e as regras do escritório. O Viajud entrega o PDF e o DOCX na conversa "
+                    "quando ficar pronta. Use uma única vez, quando o usuário pedir a peça ou concordar em gerá-la.",
      "inputSchema": {"type": "object", "required": ["orientacao"], "properties": {
          "orientacao": {"type": "string", "description": "Orientação completa e autossuficiente para a geração: "
                         "providência, pedidos, fundamentos combinados, fatos e valores informados na conversa. "
                         "Até 4.000 caracteres."},
-         "resumo": {"type": "string", "description": "Uma frase sobre a peça proposta, para o cartão."},
+         "resumo": {"type": "string", "description": "Uma frase sobre a peça, para o cartão na conversa."},
          "anexos": {"type": "array", "items": {"type": "string"},
                     "description": "Nomes dos arquivos enviados na conversa que devem ir para a peça."}}}},
 ]
@@ -126,15 +126,17 @@ def calcular(entrada):
             "totais_parcelas": r.get("totais_parcelas"), "avisos": r.get("avisos")}
 
 
-def propor_peca(entrada):
+def gerar_peca(entrada):
+    """A geração é disparada pelo servidor do Viajud ao ler esta chamada (chat.py); aqui só a confirmação para a IA."""
     if not str((entrada or {}).get("orientacao") or "").strip():
         raise ValueError("Informe a orientação da peça.")
-    return ("Proposta mostrada ao usuário, com o botão para gerar. Não redija a peça na conversa: a geração oficial "
-            "começa quando ele confirmar. Diga em uma frase o que a peça vai pedir.")
+    return ("Pedido de geração enviado ao Viajud. O cartão da peça na conversa mostra o andamento e entrega o PDF e o "
+            "DOCX quando ficar pronta (ou o motivo, se a geração não puder começar). Não redija a peça na conversa: "
+            "diga em uma ou duas frases o que ela vai pedir.")
 
 
 FUNCOES = {"ver_processo": ver_processo, "ver_analise": ver_analise, "ver_peca": ver_peca,
-           "listar_documentos": listar_documentos, "calcular": calcular, "propor_peca": propor_peca}
+           "listar_documentos": listar_documentos, "calcular": calcular, "gerar_peca": gerar_peca}
 
 
 def _responder(id_, resultado=None, erro=None):

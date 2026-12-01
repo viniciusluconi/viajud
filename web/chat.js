@@ -9,7 +9,7 @@ const SUGESTOES_CHAT = [
   ['Resumo do processo', 'Resuma o processo e a situação atual.'],
   ['Prazo da intimação', 'O que a última intimação determina e qual é o prazo?'],
   ['Riscos e alternativas', 'Quais são os riscos e as alternativas neste caso?'],
-  ['Propor a peça', 'Proponha a peça adequada para a intimação pendente.'],
+  ['Gerar a peça', 'Gere a peça adequada para a intimação pendente.'],
 ];
 
 // ------------------------------------------------------------------ Markdown simples (texto já escapado)
@@ -169,6 +169,7 @@ function ligarChat(painel) {
     else if (alvo.hasAttribute('data-cp-gerar')) gerarPropostaChat(alvo.closest('[data-prop]'));
     else if (alvo.hasAttribute('data-cp-descartar')) descartarPropostaChat(alvo.closest('[data-prop]'));
     else if (alvo.hasAttribute('data-cp-peca')) mudarAbaProcesso('peca');
+    else if (alvo.dataset.chatPdf) abrirPdfChat(alvo.dataset.chatPdf, alvo.dataset.nome, alvo.dataset.versao);
   });
 }
 
@@ -285,6 +286,7 @@ function htmlPassosChat(passos, chave, trabalhando) {
 
 function htmlParteChat(p, viva) {
   if (p.tipo === 'texto') return `<div class="chat-md">${mdChat(p.texto)}</div>`;
+  if (p.tipo === 'peca') return htmlPecaChat(p);
   if (p.tipo === 'proposta') return htmlPropostaChat(p, viva);
   if (p.tipo === 'erro') return `<div class="alerta erro">${esc(p.texto)}</div>`;
   if (p.tipo === 'aviso') return `<div class="chat-passo">${esc(p.texto)}</div>`;
@@ -447,9 +449,10 @@ function aplicarEventoChat(ev, cid) {
     const ult = viva.partes.at(-1);
     if (ult?.tipo === 'texto') ult.texto += ev.texto; else viva.partes.push({ tipo: 'texto', texto: ev.texto });
     renderVivaChat();
-  } else if (ev.tipo === 'atividade' || ev.tipo === 'proposta') {
+  } else if (ev.tipo === 'atividade' || ev.tipo === 'proposta' || ev.tipo === 'peca') {
     viva.partes.push(ev.parte);
     renderVivaChat();
+    if (ev.tipo === 'peca') carregarProcesso(true);        // a página passa a acompanhar a geração
   } else if (ev.tipo === 'fim') {
     fecharFluxoChat();
     if (ev.mensagem) CHAT.atual.mensagens = [...(CHAT.atual.mensagens || []), ev.mensagem];
@@ -472,7 +475,74 @@ async function pararChat() {
   try { await POST(`/api/chat/conversas/${CHAT.atual.id}/parar`); } catch (e) { falha(e); }
 }
 
-// ------------------------------------------------------------------ propostas de peça
+// ------------------------------------------------------------------ peça gerada pelo chat
+// A geração é a do botão das intimações; o cartão acompanha o processo e, pronta a versão, entrega o PDF e o DOCX.
+function arquivoPecaChat(a, tipo, versao) {
+  const url = urlArquivo(a);
+  const nome = a.nome || (tipo === 'pdf' ? 'Peça.pdf' : 'Peça.docx');
+  const corpo = `<span class="ca-icone ${tipo}">${tipo.toUpperCase()}</span><span class="ca-nome">${esc(nome)}</span>`;
+  return tipo === 'pdf'
+    ? `<button type="button" class="chat-arquivo" data-chat-pdf="${esc(url + '?ver=1')}" data-nome="${esc(nome)}" data-versao="${versao}" title="Ver o PDF">${corpo}</button>`
+    : `<a class="chat-arquivo" href="${esc(url)}" download title="Baixar o Word">${corpo}</a>`;
+}
+
+function htmlPecaChat(p) {
+  const d = CHAT.processo || {};
+  const n = p.versao_esperada;
+  const titulo = p.modo === 'nova_versao' && n ? `Peça · v${n}` : 'Peça';
+  const linha = (simbolo, texto, classe = '') => `<div class="cp-linha">${icone(simbolo)}<strong>${esc(titulo)}</strong>${
+    texto ? `<span class="cp-resumo ${classe}">${texto}</span>` : ''}</div>`;
+  const resumo = esc(p.resumo || '');
+  if (p.estado === 'erro') return `<div class="chat-peca erro">${linha('file-document-edit-outline', esc(p.erro || 'A geração não começou.'), 'erro-texto')}</div>`;
+  const versao = (d.versoes || []).find(v => v.versao === n);
+  if (versao) {
+    const pdf = (versao.arquivos || []).find(a => a.tipo === 'peca_pdf');
+    const docx = (versao.arquivos || []).find(a => a.tipo === 'peca_docx');
+    if (pdf || docx) {
+      return `<div class="chat-peca pronta">${linha('file-document-edit-outline', resumo)}<div class="chat-arquivos">${
+        pdf ? arquivoPecaChat(pdf, 'pdf', n) : ''}${docx ? arquivoPecaChat(docx, 'docx', n) : ''}</div></div>`;
+    }
+    const motivo = n === d.versao ? (d.resultado?.motivo_sem_peca || '') : '';
+    return `<div class="chat-peca">${linha('file-document-edit-outline', `Sem peça a protocolar${motivo ? `: ${esc(motivo)}` : ''}`)}</div>`;
+  }
+  if (ANDAMENTO.has(d.status)) return `<div class="chat-peca">${linha('loading', esc(limparProgresso(d.mensagem) || 'Gerando a peça…'))}</div>`;
+  if (d.status === 'erro') return `<div class="chat-peca erro">${linha('file-document-edit-outline', `A geração falhou: ${esc(d.mensagem || 'tente de novo.')}`, 'erro-texto')}</div>`;
+  if (d.status === 'cancelado') return `<div class="chat-peca">${linha('file-document-edit-outline', 'A geração foi cancelada.')}</div>`;
+  return `<div class="chat-peca">${linha('loading', 'Gerando a peça…')}</div>`;
+}
+
+// O PDF da peça abre sempre no visualizador do app, numa janela sobre a conversa.
+function abrirPdfChat(url, nome, versao) {
+  // Protocolo pelo modal: só da versão atual da peça e quando o fluxo do cabeçalho também permitiria.
+  const d = CHAT.processo;
+  const protocolo = d && Number(versao) === d.versao && podeProtocolar(d)
+    ? `<button type="button" class="btn primario peq" data-protocolar>${icone('file-sign')}Protocolar no ${ehEproc(d.sistema) ? 'eproc' : 'Projudi'}</button>` : '';
+  const m = document.createElement('dialog');
+  m.className = 'modal-caixa chat-modal-pdf';
+  m.setAttribute('aria-label', `Peça em PDF: ${nome}`);
+  m.innerHTML = `<div class="cab"><h2>${esc(nome)}</h2>
+      <div class="linha">${protocolo}<a class="btn peq" href="${esc(url.replace(/\?ver=1$/, ''))}" download>${icone('download-outline')}Baixar</a>
+      <a class="btn peq fantasma" href="${esc(url)}" target="_blank" rel="noopener">${icone('open-in-new')}Nova aba</a>
+      ${botaoFechar('Fechar', 'data-fechar autofocus')}</div></div>
+    <div class="corpo">${visualizadorPdfHtml(url, nome)}</div>`;
+  document.body.append(m);
+  const origem = document.activeElement;
+  m.addEventListener('close', () => {
+    fecharVisualizadores(m);
+    m.remove();
+    if (origem?.isConnected) origem.focus({ preventScroll: true });
+  }, { once: true });
+  m.addEventListener('click', (e) => { if (e.target === m) m.close(); });
+  $('[data-fechar]', m).onclick = () => m.close();
+  const botaoProtocolo = $('[data-protocolar]', m);
+  if (botaoProtocolo) botaoProtocolo.onclick = () => { m.close(); abrirProtocoloLote([d.id], d.sistema); };
+  // No celular a página inteira cabe na tela: abre ajustada à largura.
+  if (matchMedia('(max-width: 760px)').matches) $('.visualizador', m).dataset.zoom = 'largura';
+  m.showModal();
+  montarVisualizadores(m);
+}
+
+// ------------------------------------------------------------------ propostas de peça (conversas antigas)
 function podeGerarChat() {
   const d = CHAT.processo;
   if (!d) return { ok: false, motivo: '' };
@@ -517,7 +587,7 @@ function atualizarProposta(prop) {
 }
 
 function atualizarPropostasChat() {
-  if (!chatVisivel() || !$('#chat-mensagens .chat-proposta')) return;
+  if (!chatVisivel() || !$('#chat-mensagens :is(.chat-proposta, .chat-peca)')) return;
   // Não redesenha enquanto a pessoa edita a orientação de uma proposta.
   if (document.activeElement?.closest?.('.chat-proposta:not(.enviada)')) return;
   const r = roladorChat();

@@ -58,7 +58,7 @@ class VisualizadorPdf {
     this.folhas = $('.vis-paginas', raiz);
     this.estado = $('.vis-estado', raiz);
     this.controles = Object.fromEntries($$('[data-vis]', raiz).map((el) => [el.dataset.vis, el]));
-    this.zoom = ZOOM_INICIAL;
+    this.zoom = raiz.dataset.zoom === 'largura' ? 'largura' : ZOOM_INICIAL;      // data-zoom="largura": abre na largura
     this.fator = ZOOM_INICIAL;
     this.paginas = [];
     this.visiveis = new Set();

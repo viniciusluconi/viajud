@@ -1,6 +1,6 @@
 """Chat de IA na página do processo, com um `claude` falso que conversa com o servidor MCP de verdade:
-conversas privadas, anexos, resposta em tempo real (SSE), ferramentas, proposta de peça gerada pela mesma geração do
-botão das intimações (nova peça e nova versão), sessão a partir da geração, sessão perdida, Parar e exclusão.
+conversas privadas, anexos, resposta em tempo real (SSE), ferramentas, peça gerada direto pela mesma geração do
+botão das intimações (nova peça, nova versão, recusa e propostas antigas), sessão a partir da geração, sessão perdida, Parar e exclusão.
 
 Uso: VIAJUD_DADOS=/tmp/viajud_teste_chat python3 testes/test_chat.py
 """
@@ -138,50 +138,58 @@ def main_teste():
         assert db.um("SELECT sessao FROM conversas WHERE id=?", (cid,))["sessao"] == "sessao-chat-1"
         assert not list(chat.PASTA_CHAT.glob("*.json")), "a configuração MCP temporária deveria ter sido apagada"
 
-        # ---- proposta de peça: a IA propõe, o usuário confirma, a geração é a do botão das intimações
+        # ---- pedido de peça: a geração começa na hora, pela mesma função do botão das intimações
         evs, msg = conversar(c, cid, "PROPOR a peça com o comprovante.txt")
-        prop = next(p for p in msg["partes"] if p["tipo"] == "proposta")
-        assert prop["estado"] == "pendente" and prop["modo"] == "nova_peca" and prop["anexos"] == [anexo["id"]], prop
-        assert any(e["tipo"] == "proposta" for e in evs)
+        peca = next(p for p in msg["partes"] if p["tipo"] == "peca")
+        assert peca["estado"] == "gerando" and peca["modo"] == "nova_peca" and peca["versao_esperada"] == 1, peca
+        assert peca["incluidos"] == [anexo["id"]] and peca["resumo"] == "Pedido de inclusão no SERASAJUD", peca
+        assert any(e["tipo"] == "peca" for e in evs)
         assert chamadas()[-1]["args"][chamadas()[-1]["args"].index("--resume") + 1] == "sessao-chat-1"
-        url = f"/api/chat/conversas/{cid}/propostas/{prop['id']}"
-        assert c2.post(url + "/gerar", json={"orientacao": "x" * 10}, headers=H).status_code == 404
-        assert c.post(url + "/gerar", json={"orientacao": "  "}, headers=H).status_code == 400
-        orientacao = "Pedir a inclusão do executado no SERASAJUD e a penhora pelo SISBAJUD, abatendo o pagamento parcial."
-        r = c.post(url + "/gerar", json={"orientacao": orientacao, "anexos": [anexo["id"]]}, headers=H)
-        assert r.status_code == 200, r.text
-        assert r.json()["estado"] == "enviada" and r.json()["versao_esperada"] == 1
-        assert c.post(url + "/gerar", json={"orientacao": orientacao}, headers=H).status_code == 409
         d = esperar(c, pid)
         assert d["status"] == "concluido" and d["versao"] == 1, d["mensagem"]
+        v1 = next(v for v in d["versoes"] if v["versao"] == 1)
+        assert {a["tipo"] for a in v1["arquivos"]} >= {"peca_pdf", "peca_docx"}, v1["arquivos"]
+        pdf = next(a for a in v1["arquivos"] if a["tipo"] == "peca_pdf")
+        assert c.get("/api/arquivos/" + pdf["caminho"] + "?ver=1").content.startswith(b"%PDF")
         tarefa = (pasta / "tarefa.md").read_text(encoding="utf-8")
-        assert "## ORIENTAÇÃO DO USUÁRIO (prevalece)\n\n" + orientacao in tarefa
+        assert "## ORIENTAÇÃO DO USUÁRIO (prevalece)\n\nPedir a inclusão do executado no SERASAJUD." in tarefa
         assert "## DOCUMENTOS ENVIADOS PELO ESCRITÓRIO" in tarefa and "pagamento parcial: R$ 1.000,00" in tarefa
         assert d["bloqueado_por"] == db.um("SELECT id FROM usuarios WHERE login='vini'")["id"]
-        assert c2.post(url + "/descartar", headers=H).status_code == 404
 
-        # ---- a IA fica sabendo do que o usuário fez com a proposta; nova versão vai como ajuste
-        evs, msg = conversar(c, cid, "PROPOR uma nova versão")
-        assert "enviada para geração pelo usuário (versão 1)" in chamadas()[-1]["prompt"]
-        prop2 = next(p for p in msg["partes"] if p["tipo"] == "proposta")
-        assert prop2["modo"] == "nova_versao" and prop2["versao_atual"] == 1, prop2
-        # outro usuário não gera pelo processo que está com o primeiro
+        # ---- outro usuário: o processo está com o primeiro, a geração não começa e o cartão diz o motivo
         cid2 = c2.post("/api/chat/conversas", json={"processo_id": pid}, headers=H).json()["id"]
         _, msg_b = conversar(c2, cid2, "PROPOR")
-        prop_b = next(p for p in msg_b["partes"] if p["tipo"] == "proposta")
-        r = c2.post(f"/api/chat/conversas/{cid2}/propostas/{prop_b['id']}/gerar", json={"orientacao": "Outra peça"},
-                    headers=H)
-        assert r.status_code == 409 and "trabalhando" in r.json()["detail"], r.text
-        # a conversa nova parte da sessão que gerou a peça
-        assert "--fork-session" in chamadas()[-1]["args"], chamadas()[-1]["args"]
-        r = c.post(f"/api/chat/conversas/{cid}/propostas/{prop2['id']}/gerar",
-                   json={"orientacao": "Acrescentar o pedido de SERASAJUD.", "salvar_regra": True}, headers=H)
-        assert r.status_code == 200 and r.json()["salvar_regra"] is True, r.text
+        peca_b = next(p for p in msg_b["partes"] if p["tipo"] == "peca")
+        assert peca_b["estado"] == "erro" and "trabalhando" in peca_b["erro"], peca_b
+        assert "--fork-session" in chamadas()[-1]["args"], chamadas()[-1]["args"]     # parte da sessão da geração
+        assert c.get(f"/api/processos/{pid}").json()["versao"] == 1
+        _, _ = conversar(c2, cid2, "E agora?")
+        assert "A geração da peça não começou" in chamadas()[-1]["prompt"]
+
+        # ---- a IA sabe que a peça foi entregue; o novo pedido vira ajuste de uma nova versão
+        evs, msg = conversar(c, cid, "PROPOR uma nova versão")
+        assert "A versão 1 da peça foi gerada e entregue" in chamadas()[-1]["prompt"]
+        peca2 = next(p for p in msg["partes"] if p["tipo"] == "peca")
+        assert peca2["estado"] == "gerando" and peca2["modo"] == "nova_versao" and peca2["versao_esperada"] == 2, peca2
         d = esperar(c, pid)
         assert d["status"] == "concluido" and d["versao"] == 2, d["mensagem"]
-        assert "## AJUSTE PEDIDO PELO USUÁRIO NESTA VERSÃO (prevalece)\n\nAcrescentar o pedido de SERASAJUD." in \
+        assert "## AJUSTE PEDIDO PELO USUÁRIO NESTA VERSÃO (prevalece)\n\nPedir a inclusão do executado no SERASAJUD." in \
             (pasta / "tarefa.md").read_text(encoding="utf-8")
-        assert d["versoes"][0]["adendo"] == "Acrescentar o pedido de SERASAJUD."
+
+        # ---- propostas das conversas antigas (antes da geração direta) ainda funcionam pelo cartão
+        antiga = {"tipo": "proposta", "id": "antiga1", "orientacao": "x", "modo": "nova_versao", "estado": "pendente"}
+        descartavel = {**antiga, "id": "antiga2"}
+        db.executar("INSERT INTO mensagens(conversa_id, papel, partes, criado_em) VALUES(?,?,?,?)",
+                    (cid, "assistente", db.json_texto([antiga, descartavel]), db.agora()))
+        url = f"/api/chat/conversas/{cid}/propostas/antiga1"
+        assert c2.post(url + "/gerar", json={"orientacao": "Outra"}, headers=H).status_code == 404
+        assert c.post(url + "/gerar", json={"orientacao": "  "}, headers=H).status_code == 400
+        r = c.post(url + "/gerar", json={"orientacao": "Acrescentar o pedido de RENAJUD.", "salvar_regra": True}, headers=H)
+        assert r.status_code == 200 and r.json()["estado"] == "enviada" and r.json()["versao_esperada"] == 3, r.text
+        assert c.post(url + "/gerar", json={"orientacao": "de novo"}, headers=H).status_code == 409
+        assert c.post(f"/api/chat/conversas/{cid}/propostas/antiga2/descartar", headers=H).json()["estado"] == "descartada"
+        d = esperar(c, pid)
+        assert d["versao"] == 3 and d["versoes"][0]["adendo"] == "Acrescentar o pedido de RENAJUD.", d["mensagem"]
 
         # ---- sessão perdida: recomeça com os autos e a conversa até aqui
         db.executar("UPDATE conversas SET sessao='sessao-perdida' WHERE id=?", (cid,))

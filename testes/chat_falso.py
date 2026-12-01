@@ -4,7 +4,7 @@
 Sobe o servidor MCP indicado em --mcp-config (app/chat_ferramentas.py) e conversa com ele pelo protocolo, como o
 Claude Code faz. As palavras na mensagem escolhem o roteiro:
   FERRAMENTAS  chama ver_processo, listar_documentos e ver_analise e responde com os dados recebidos
-  PROPOR       chama propor_peca (os nomes de arquivo .txt citados na mensagem vão como anexos)
+  PROPOR       chama gerar_peca (os nomes de arquivo .txt citados na mensagem vão como anexos)
   DEMORAR      começa a responder e espera (para testar o botão Parar)
 --resume sessao-perdida simula a sessão que o Claude Code não encontra mais.
 Cada chamada é registrada (argumentos e mensagem) no arquivo de VIAJUD_TESTE_CHAT_LOG.
@@ -34,7 +34,7 @@ class Mcp:
         self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         self.proc.stdin.flush()
         nomes = {t["name"] for t in self.pedir("tools/list", {})["tools"]}
-        assert nomes == {"ver_processo", "ver_analise", "ver_peca", "listar_documentos", "calcular", "propor_peca"}, nomes
+        assert nomes == {"ver_processo", "ver_analise", "ver_peca", "listar_documentos", "calcular", "gerar_peca"}, nomes
 
     def pedir(self, metodo, params):
         self.n += 1
@@ -103,10 +103,10 @@ def main(args):
                       f"{len(documentos['documentos'])} documento(s) nos autos.")
     if "PROPOR" in pedido:
         anexos = re.findall(r"\b([\w-]+\.txt)\b", pedido)
-        r = _ferramenta(mcp, "propor_peca", {"orientacao": "Pedir a inclusão do executado no SERASAJUD.",
-                                             "resumo": "Pedido de inclusão no SERASAJUD", "anexos": anexos})
-        assert "Proposta mostrada" in r, r
-        partes.append("Preparei a proposta da peça.")
+        r = _ferramenta(mcp, "gerar_peca", {"orientacao": "Pedir a inclusão do executado no SERASAJUD.",
+                                            "resumo": "Pedido de inclusão no SERASAJUD", "anexos": anexos})
+        assert "Pedido de geração enviado" in r, r
+        partes.append("A peça está sendo gerada.")
     mcp.fechar()
     texto = " ".join(partes) or "Resposta de teste do chat."
     _texto(texto)

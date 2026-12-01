@@ -1987,7 +1987,7 @@ async function abrirProtocoloLote(ids, sistema = S.sistema) {
 }
 
 // ================================================================ PÁGINA DO PROCESSO
-const ABAS_PROCESSO = { analise: 'Análise', peca: 'Peça', intimacoes: 'Intimações', autos: 'Autos', chat: 'Chat' };
+const ABAS_PROCESSO = { chat: 'Chat', analise: 'Análise', peca: 'Peça', intimacoes: 'Intimações', autos: 'Autos' };
 const urlArquivo = (a) => '/api/arquivos/' + a.caminho.split('/').map(encodeURIComponent).join('/');
 
 function foraDaCaixa(caixa, e) {
