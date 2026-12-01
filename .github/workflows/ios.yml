@@ -1,0 +1,114 @@
+name: iOS · testes no simulador
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "app/**"
+      - "requirements.txt"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "app/**"
+      - "requirements.txt"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Testes de unidade e de interface (simulador)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pastas de trabalho
+        run: |
+          echo "VIAJUD_DADOS=$RUNNER_TEMP/viajud-demo" >> "$GITHUB_ENV"
+          echo "RESULTADO=$RUNNER_TEMP/Viajud.xcresult" >> "$GITHUB_ENV"
+          echo "SAIDA=$RUNNER_TEMP/saida" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Servidor Viajud de demonstração (o mesmo código do servidor, com dados de exemplo)
+        run: |
+          python -m pip install -r requirements.txt
+          mkdir -p "$SAIDA"
+          nohup python ios/ci/servidor_demo.py --porta 8765 --limpar > "$SAIDA/servidor.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8765/api/estado-inicial && exit 0
+            sleep 1
+          done
+          cat "$SAIDA/servidor.log"
+          exit 1
+
+      - name: Xcode e projeto
+        working-directory: ios
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | grep -v -i beta | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Simulador
+        id: sim
+        run: |
+          UDID=$(python3 ios/ci/simulador.py)
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          # Grava a tela do simulador durante os testes de interface.
+          nohup xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$SAIDA/simulador.mp4" > "$SAIDA/gravacao.log" 2>&1 &
+          echo $! > "$SAIDA/gravacao.pid"
+
+      - name: Compilar e testar
+        env:
+          TEST_RUNNER_VIAJUD_SERVIDOR: http://127.0.0.1:8765
+        run: |
+          set +e
+          xcodebuild test \
+            -project ios/Viajud.xcodeproj \
+            -scheme Viajud \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath "$RESULTADO" \
+            -parallel-testing-enabled NO \
+            > "$SAIDA/xcodebuild.log" 2>&1
+          status=$?
+          grep -E "^(Test Case|Test Suite|Testing|\*\*)|error:" "$SAIDA/xcodebuild.log" | grep -v "^Test Suite.*started" | tail -200
+          exit $status
+
+      - name: Capturas de tela e vídeo
+        if: always()
+        run: |
+          if [ -f "$SAIDA/gravacao.pid" ]; then kill -INT "$(cat "$SAIDA/gravacao.pid")" || true; sleep 3; fi
+          if [ -d "$RESULTADO" ]; then
+            xcrun xcresulttool get test-results summary --path "$RESULTADO" --compact > "$SAIDA/resumo.json" || true
+            mkdir -p "$SAIDA/capturas"
+            xcrun xcresulttool export attachments --path "$RESULTADO" --output-path "$SAIDA/capturas" || true
+            ditto -c -k --keepParent "$RESULTADO" "$SAIDA/Viajud.xcresult.zip"
+          fi
+          ls -la "$SAIDA"
+          {
+            echo "## Testes do app iOS"
+            if [ -f "$SAIDA/resumo.json" ]; then
+              python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print(f\"**{r.get('result')}** · {r.get('passedTests',0)} passaram · {r.get('failedTests',0)} falharam · {r.get('skippedTests',0)} pulados\"); [print(f\"- ❌ {f.get('testName')}: {f.get('failureText')}\") for f in r.get('testFailures',[])]" "$SAIDA/resumo.json" || true
+            fi
+            echo
+            echo "Capturas de tela, vídeo do simulador e o .xcresult estão nos artefatos desta execução."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-testes-simulador
+          path: ${{ runner.temp }}/saida
+          retention-days: 14

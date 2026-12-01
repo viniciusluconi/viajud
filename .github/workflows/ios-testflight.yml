@@ -1,0 +1,144 @@
+name: iOS · enviar ao TestFlight
+
+# Gera o .ipa assinado para a App Store e envia ao App Store Connect (TestFlight).
+# Roda manualmente (Actions › "iOS · enviar ao TestFlight" › Run workflow) ou ao criar uma tag ios-v1.2.3.
+#
+# Segredos do repositório (Settings › Secrets and variables › Actions):
+#   APP_STORE_CONNECT_KEY_ID      ID da chave da API do App Store Connect
+#   APP_STORE_CONNECT_ISSUER_ID   Issuer ID (mesma página das chaves)
+#   APP_STORE_CONNECT_KEY         conteúdo do arquivo AuthKey_XXXX.p8 (texto completo, com BEGIN/END)
+#   APPLE_TEAM_ID                 Team ID da conta de desenvolvedor (10 caracteres)
+# Variável opcional:
+#   IOS_BUNDLE_ID                 identificador do app (padrão com.viniciusluconi.viajud)
+# A chave precisa da função Admin: a assinatura é feita pela nuvem da Apple (certificado e perfil automáticos).
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão exibida (ex.: 1.0.0). Vazio: a do ios/project.yml"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "ios-v*"
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Arquivar, assinar e enviar
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.viniciusluconi.viajud' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir os segredos
+        env:
+          CHAVE: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          faltam=()
+          [ -n "$KEY_ID" ] || faltam+=(APP_STORE_CONNECT_KEY_ID)
+          [ -n "$ISSUER_ID" ] || faltam+=(APP_STORE_CONNECT_ISSUER_ID)
+          [ -n "$CHAVE" ] || faltam+=(APP_STORE_CONNECT_KEY)
+          [ -n "$TEAM_ID" ] || faltam+=(APPLE_TEAM_ID)
+          if [ ${#faltam[@]} -gt 0 ]; then
+            echo "::error::Cadastre os segredos: ${faltam[*]} (veja ios/LEIA-ME.md)."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/chaves"
+          printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chaves/AuthKey_$KEY_ID.p8"
+          echo "CHAVE_API=$RUNNER_TEMP/chaves/AuthKey_$KEY_ID.p8" >> "$GITHUB_ENV"
+
+      - name: Versão e número do build
+        run: |
+          VERSAO="${{ github.event.inputs.versao }}"
+          if [ -z "$VERSAO" ] && [[ "$GITHUB_REF_NAME" == ios-v* ]]; then VERSAO="${GITHUB_REF_NAME#ios-v}"; fi
+          if [ -z "$VERSAO" ]; then VERSAO=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' ios/project.yml | head -1); fi
+          # Número do build sempre crescente: o App Store Connect recusa um número repetido na mesma versão.
+          BUILD="$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          echo "VERSAO=$VERSAO" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "Versão $VERSAO ($BUILD) · $BUNDLE_ID"
+
+      - name: Xcode e projeto
+        working-directory: ios
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | grep -v -i beta | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Arquivar (Release)
+        run: |
+          xcodebuild archive \
+            -project ios/Viajud.xcodeproj \
+            -scheme Viajud \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Viajud.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$CHAVE_API" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            MARKETING_VERSION="$VERSAO" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || { grep -E "error:|warning: .*sign" "$RUNNER_TEMP/archive.log" | head -50; tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          tail -5 "$RUNNER_TEMP/archive.log"
+
+      - name: Exportar e enviar ao App Store Connect
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>testFlightInternalTestingOnly</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Viajud.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/exportado" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$CHAVE_API" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            > "$RUNNER_TEMP/export.log" 2>&1 || { tail -80 "$RUNNER_TEMP/export.log"; exit 1; }
+          tail -10 "$RUNNER_TEMP/export.log"
+          {
+            echo "## Enviado ao TestFlight"
+            echo "Viajud **$VERSAO ($BUILD)** · \`$BUNDLE_ID\`"
+            echo
+            echo "O build aparece no App Store Connect › TestFlight depois do processamento da Apple (de 5 a 30 minutos)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remover a chave
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/chaves"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-testflight-logs
+          path: |
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+          retention-days: 14
