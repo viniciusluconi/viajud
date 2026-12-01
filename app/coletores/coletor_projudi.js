@@ -1,10 +1,10 @@
-// Scijud: coletor do Projudi (TJPR). Roda na aba logada do Projudi, sem IA.
+// Viajud: coletor do Projudi (TJPR). Roda na aba logada do Projudi, sem IA.
 // Regras: abre o processo SEMPRE pelo link do número; lê os documentos pelo "Navegar";
 // NUNCA abre a intimação (botão "Ver"), nem abre/cumpre prazo, nem aciona qualquer outra ação.
 (() => {
   if (globalThis.__FL_PROJUDI__) return;
   globalThis.__FL_PROJUDI__ = true;
-  const FL = globalThis.FL;
+  const VIAJUD = globalThis.VIAJUD;
 
   const HOST = 'projudi.tjpr.jus.br';
   const PAGINAS_PROCESSO = ['/projudi/processo.do', '/projudi/processo/navegarProcesso.do', '/projudi/arquivo.do'];
@@ -34,7 +34,7 @@
     return u.href;
   }
 
-  const frames = () => FL.frames();
+  const frames = () => VIAJUD.frames();
   const docMesa = () => frames().find((d) => d.location.pathname === PAGINA_LISTA);
   const docProcesso = () => frames().find((d) => d.location.pathname === '/projudi/processo.do');
   const docFrameset = () => frames().find((d) => d.querySelector('[name=menumov]'));
@@ -48,7 +48,7 @@
   }
 
   function numeroNoDoc(d) {
-    const m = FL.CNJ.exec(FL.norm(d && d.body ? d.body.textContent : ''));
+    const m = VIAJUD.CNJ.exec(VIAJUD.norm(d && d.body ? d.body.textContent : ''));
     return m ? m[0] : '';
   }
 
@@ -56,7 +56,7 @@
   function atribuicao() {
     for (const d of frames()) {
       const m = /Atribui[çc][ãa]o\s*:\s*([^\r\n]+?)(?=\s+Data\s*:|\s+Expira|[\r\n]|$)/i.exec(d.body ? d.body.innerText : '');
-      if (m) return FL.norm(m[1]);
+      if (m) return VIAJUD.norm(m[1]);
     }
     return '';
   }
@@ -83,12 +83,12 @@
     if (!mesa) throw new Error('Abra a Mesa do Advogado no Projudi (menu Início) nesta aba e tente de novo.');
     if (mesa.querySelector('input[name=lidas]')) return mesa;
     const aba = mesa.querySelector('#tabItemprefix1') ||
-      [...mesa.querySelectorAll('li')].find((li) => FL.norm(li.textContent) === 'Intimações');
+      [...mesa.querySelectorAll('li')].find((li) => VIAJUD.norm(li.textContent) === 'Intimações');
     if (!aba) throw new Error('Aba "Intimações" da Mesa não encontrada.');
-    FL.progresso('Projudi: abrindo a aba Intimações da Mesa…');
+    VIAJUD.progresso('Projudi: abrindo a aba Intimações da Mesa…');
     aba.click();
     for (let i = 0; i < 60; i++) {
-      await FL.sleep(500);
+      await VIAJUD.sleep(500);
       const m = docMesa();
       if (m && m.readyState === 'complete' && m.querySelector('input[name=lidas]')) return m;
     }
@@ -98,16 +98,16 @@
   // Apenas metadado explícito do ato/lista. Número, classe e tipo de recurso não estabelecem o grau.
   function grauDaLinha(tr, primeiroTd) {
     const marcar = valor => {
-      const v = FL.norm(valor || '').toLowerCase();
+      const v = VIAJUD.norm(valor || '').toLowerCase();
       if (/^2\s*(?:[º°o]\s*)?(?:grau)?$|^segundo grau$/.test(v)) return 2;
       if (/^1\s*(?:[º°o]\s*)?(?:grau)?$|^primeiro grau$/.test(v)) return 1;
       return null;
     };
     const atributo = marcar(tr.getAttribute('data-grau'));
     if (atributo) return atributo;
-    const linha = FL.textoElemento(primeiroTd).split('\n').map(t => FL.norm(t)).find(t => /^(?:[12][º°o] grau|(?:primeiro|segundo) grau)$/i.test(t));
+    const linha = VIAJUD.textoElemento(primeiroTd).split('\n').map(t => VIAJUD.norm(t)).find(t => /^(?:[12][º°o] grau|(?:primeiro|segundo) grau)$/i.test(t));
     if (linha) return marcar(linha);
-    const legenda = FL.norm(tr.closest('table')?.caption?.textContent || '');
+    const legenda = VIAJUD.norm(tr.closest('table')?.caption?.textContent || '');
     const grau = legenda.match(/^intimações\b.*\b([12][º°o] grau|(?:primeiro|segundo) grau)\s*$/i);
     return grau ? marcar(grau[1]) : null;
   }
@@ -120,7 +120,7 @@
       const classeAncora = link => {
         try {
           const href = link.getAttribute('href') || '';
-          if (!FL.CNJ.test(link.textContent)) return '';
+          if (!VIAJUD.CNJ.test(link.textContent)) return '';
           // Nas variantes da Mesa, recurso.do pode estar aninhado ou como destino de um link JS.
           // Reconhecemos links legados para listar, mas nunca executamos JavaScript da linha.
           if (/^javascript:/i.test(href)) {
@@ -134,27 +134,27 @@
         } catch { return ''; }
       };
       const a = [...tds[0].querySelectorAll('a[href]')].find(link => classeAncora(link));
-      if (!a || FL.norm(tds[0].textContent).length > 400) continue;
+      if (!a || VIAJUD.norm(tds[0].textContent).length > 400) continue;
       const recurso = classeAncora(a) === 'recurso';
       const href = a.getAttribute('href') || '';
-      let url = recurso ? '' : FL.abs(href, base);
+      let url = recurso ? '' : VIAJUD.abs(href, base);
       if (recurso && !/^javascript:/i.test(href)) {
         try { url = guardar(new URL(href, base).href, { recurso: true }); } catch { /* listagem apenas */ }
         if (url && new URL(url).pathname !== PAGINA_RECURSO) url = '';
       }
-      const numero = (FL.CNJ.exec(a.textContent) || [])[0];
+      const numero = (VIAJUD.CNJ.exec(a.textContent) || [])[0];
       if (!numero) continue;
-      const d2 = FL.datas(tds[2].textContent);
-      const d3 = FL.datas(tds[3] ? tds[3].textContent : '');
-      const linhas = FL.textoElemento(tds[0]).split('\n').map(FL.norm).filter((l) => l && !FL.CNJ.test(l));
+      const d2 = VIAJUD.datas(tds[2].textContent);
+      const d3 = VIAJUD.datas(tds[3] ? tds[3].textContent : '');
+      const linhas = VIAJUD.textoElemento(tds[0]).split('\n').map(VIAJUD.norm).filter((l) => l && !VIAJUD.CNJ.test(l));
       out.push({
         numero,
         url,
         recurso,
-        parte_juizo: FL.norm(tds[0].textContent.replace(a.textContent, '')),
+        parte_juizo: VIAJUD.norm(tds[0].textContent.replace(a.textContent, '')),
         linhas: linhas.slice(0, 6),
         grau: incluirGrau ? grauDaLinha(tr, tds[0]) : null,
-        evento: FL.norm(tds[1].textContent),
+        evento: VIAJUD.norm(tds[1].textContent),
         data_envio: d2[0] || '',
         ultimo_dia_ciencia: d2[1] || '',
         inicio_prazo: d3[0] || '',
@@ -189,14 +189,14 @@
       for (let volta = 0; volta < 40; volta++) {
         const form = docAtual.forms.mesaAdvogadoForm || docAtual.querySelector('form[name=mesaAdvogadoForm]');
         if (!form) break;
-        const acao = guardar(FL.abs(form.getAttribute('action') || PAGINA_LISTA, base), { lista: true });
-        const campos = FL.camposForm(form);
+        const acao = guardar(VIAJUD.abs(form.getAttribute('action') || PAGINA_LISTA, base), { lista: true });
+        const campos = VIAJUD.camposForm(form);
         campos.set('lidas', lidas ? 'true' : 'false');
         campos.set('destinoIntimacao', destino);
         campos.set('pageSize', '100');
         campos.set('pageSizeOptions', '100');
         campos.set('pageNumber', String(pagina));
-        const r = await FL.html(acao, {
+        const r = await VIAJUD.html(acao, {
           method: 'POST',
           body: campos,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -206,7 +206,7 @@
         if (new URL(r.url).pathname !== PAGINA_LISTA || !r.doc.querySelector('form[name=mesaAdvogadoForm]')) {
           throw new Error('O Projudi não devolveu a Mesa do Advogado (a sessão pode ter expirado). A lista não foi alterada; tente atualizar de novo.');
         }
-        const texto = FL.norm(r.doc.body ? r.doc.body.textContent : '');
+        const texto = VIAJUD.norm(r.doc.body ? r.doc.body.textContent : '');
         const mt = /(\d+)\s*registro\(s\)\s*encontrado/i.exec(texto);
         const me = /exibindo de\s*(\d+)/i.exec(texto);
         if (mt) total = parseInt(mt[1], 10);
@@ -231,12 +231,12 @@
           }
         }
         lidos += linhas.length;
-        FL.progresso(`Projudi (${rotuloDestino}): ${lidos}${total !== null ? ' de ' + total : ''} intimações carregadas…`);
+        VIAJUD.progresso(`Projudi (${rotuloDestino}): ${lidos}${total !== null ? ' de ' + total : ''} intimações carregadas…`);
         if (!linhas.length || !novos || total === null || lidos >= total) break;
         pagina++;
         docAtual = r.doc;
         base = r.url;
-        await FL.sleep(400);
+        await VIAJUD.sleep(400);
       }
       if (total !== null && lidos < total) {
         avisos.push(`Projudi (${rotuloDestino}): carregadas ${lidos} de ${total} intimações.`);
@@ -253,16 +253,16 @@
     for (const tr of doc.querySelectorAll('tr')) {
       const tds = [...tr.querySelectorAll(':scope > td')];
       for (let i = 0; i + 2 < tds.length; i++) {
-        const seq = FL.norm(tds[i].textContent);
-        const data = FL.norm(tds[i + 1].textContent);
+        const seq = VIAJUD.norm(tds[i].textContent);
+        const data = VIAJUD.norm(tds[i + 1].textContent);
         if (/^\d{1,5}$/.test(seq) && /^\d{2}\/\d{2}\/\d{4}/.test(data)) {
           const n = parseInt(seq, 10);
           if (!mapa.has(n)) {
             mapa.set(n, {
               seq: n,
               data: data.slice(0, 16),
-              descricao: FL.norm(tds[i + 2].textContent).slice(0, 700),
-              por: tds[i + 3] ? FL.norm(tds[i + 3].textContent).slice(0, 80) : '',
+              descricao: VIAJUD.norm(tds[i + 2].textContent).slice(0, 700),
+              por: tds[i + 3] ? VIAJUD.norm(tds[i + 3].textContent).slice(0, 80) : '',
             });
           }
           break;
@@ -279,11 +279,11 @@
     for (const el of doc.querySelectorAll('[onclick*="updateSelecionado"]')) {
       const oc = el.getAttribute('onclick') || '';
       const m = oc.match(/[\w\/.\-]*navegarProcesso\.do\?[^'"\s]+/);
-      const t = FL.norm(el.textContent);
+      const t = VIAJUD.norm(el.textContent);
       let x;
       if ((x = /^(\d+)\.(\d+)\s+(.+)$/.exec(t))) {
         if (x[2] === '0' || (!m && !recurso && !indiceSemLinks)) continue; // "N.0 Detalhes"
-        const url = recurso || !m ? '' : FL.abs(m[0], base);
+        const url = recurso || !m ? '' : VIAJUD.abs(m[0], base);
         const chave = !url ? x[1] + '.' + x[2] : url;
         if (vistos.has(chave)) continue;
         vistos.add(chave);
@@ -295,25 +295,25 @@
     // títulos de movimento que não têm onclick (texto puro)
     for (const el of doc.querySelectorAll('div,span,td,li,a,b,font')) {
       if (el.children.length) continue;
-      const x = /^(\d+)\s*-\s*(.{3,200})$/.exec(FL.norm(el.textContent));
+      const x = /^(\d+)\s*-\s*(.{3,200})$/.exec(VIAJUD.norm(el.textContent));
       if (x && !titulos.has(parseInt(x[1], 10))) titulos.set(parseInt(x[1], 10), x[2]);
     }
     return { titulos, docs };
   }
 
   async function baixarDoc(d) {
-    const pag = await FL.html(guardar(d.url));
+    const pag = await VIAJUD.html(guardar(d.url));
     const src = [...pag.doc.querySelectorAll('iframe,embed,object')]
       .map((f) => f.getAttribute('src') || f.getAttribute('data') || '')
       .find((s) => /arquivo\.do/.test(s));
-    if (!src) return { mime: 'text/plain', texto: FL.textoDoc(pag.doc) };
-    const r = await FL.pedir(guardar(FL.abs(src, pag.url)));
-    return FL.conteudo(r);
+    if (!src) return { mime: 'text/plain', texto: VIAJUD.textoDoc(pag.doc) };
+    const r = await VIAJUD.pedir(guardar(VIAJUD.abs(src, pag.url)));
+    return VIAJUD.conteudo(r);
   }
 
   function lerResumo(docs) {
     const r = docs.find((d) => /resumo\.do$/.test(d.location.pathname));
-    return r ? FL.textoDoc(r).slice(0, 12000) : '';
+    return r ? VIAJUD.textoDoc(r).slice(0, 12000) : '';
   }
 
   // O painel lateral do "Navegar" é montado por script do próprio Projudi (não vem pronto no HTML).
@@ -321,8 +321,8 @@
   async function arvoreViaQuadro(navUrl, recurso = false, indiceSemLinks = false) {
     let anterior = -1;
     let estavel = 0;
-    return FL.quadro(guardar(navUrl, { recurso }), (d) => {
-      const docs = FL.frames(d);
+    return VIAJUD.quadro(guardar(navUrl, { recurso }), (d) => {
+      const docs = VIAJUD.frames(d);
       const menu = docs.find((x) => x.defaultView && x.defaultView.name === 'menumov');
       if (!menu || menu.readyState !== 'complete') return null;
       if (/Por favor, aguarde/i.test(((menu.body && menu.body.textContent) || '').slice(0, 300))) return null;
@@ -335,7 +335,7 @@
   }
 
   function arvoreDaAba(fs) {
-    const docs = FL.frames(fs);
+    const docs = VIAJUD.frames(fs);
     const menu = docs.find((d) => d.querySelector('[onclick*="updateSelecionado"]'));
     if (!menu) throw new Error('Painel lateral do "Navegar" não encontrado nesta aba.');
     return { ...lerMenu(menu, menu.location.href), cabecalho: lerResumo(docs) };
@@ -374,19 +374,19 @@
     const somente = Array.isArray(opcoes.somenteIds) ? new Set(opcoes.somenteIds.map(String)) : null;
     const selecionados = somente
       ? eventos.flatMap((e) => e.docs.filter((d) => somente.has(String(d.id))).map((d) => ({ evento: e, doc: d, motivo: 'fora da exportação do tribunal' })))
-      : FL.selecionarDocs(eventos, opcoes.maxDocs || 20);
+      : VIAJUD.selecionarDocs(eventos, opcoes.maxDocs || 20);
     const documentos = [];
     let i = 0;
     for (const s of selecionados) {
       i++;
-      FL.progresso(`Projudi ${processo.numero}: documento ${i} de ${selecionados.length} (mov. ${s.doc.id})…`);
+      VIAJUD.progresso(`Projudi ${processo.numero}: documento ${i} de ${selecionados.length} (mov. ${s.doc.id})…`);
       try {
         const c = await baixarDoc(s.doc);
         documentos.push({ ...c, ref: `mov. ${s.doc.id}`, id: s.doc.id, evento: s.evento.seq, rotulo: s.doc.rotulo, data: s.evento.data || '', motivo: s.motivo });
       } catch (e) {
         avisos.push(`mov. ${s.doc.id} (${s.doc.rotulo}): ${e.message}`);
       }
-      await FL.sleep(opcoes.pausaMs ?? 300);
+      await VIAJUD.sleep(opcoes.pausaMs ?? 300);
     }
     const coletados = new Set(selecionados.map((s) => s.doc.url));
     return {
@@ -401,16 +401,16 @@
     const btn = [...doc.querySelectorAll('input,button,a')].find((e) => /navegar/i.test(e.value || e.textContent || ''));
     const m = btn && `${btn.getAttribute('onclick') || ''} ${btn.getAttribute('href') || ''}`.match(/[\w\/.\-]*navegarProcesso\.do\?[^'"\s]+/);
     if (!m) throw new Error('Botão "Navegar" não encontrado no processo.');
-    return FL.abs(m[0], base);
+    return VIAJUD.abs(m[0], base);
   }
 
   async function pacoteDoProcesso(doc, base, processo, opcoes) {
     const numero = processo.numero || numeroNoDoc(doc);
     const eventos = lerMovimentos(doc);
     const navegar = urlNavegar(doc, base);
-    FL.progresso(`Projudi ${numero}: lendo os andamentos pelo "Navegar"…`);
+    VIAJUD.progresso(`Projudi ${numero}: lendo os andamentos pelo "Navegar"…`);
     const arvore = await arvoreViaQuadro(navegar);
-    return montarPacote(arvore, eventos, { ...processo, numero }, opcoes, FL.textoDoc(doc).slice(0, 3000));
+    return montarPacote(arvore, eventos, { ...processo, numero }, opcoes, VIAJUD.textoDoc(doc).slice(0, 3000));
   }
 
   // ---------------------------------------------------- exportação completa
@@ -418,33 +418,33 @@
   async function tarefasAssincronas() {
     let r;
     try {
-      r = await FL.pedir(guardar(`${PAGINA_TAREFAS}?actionType=ajaxGetTarefasAssincronas`, { exportacao: true }), {
+      r = await VIAJUD.pedir(guardar(`${PAGINA_TAREFAS}?actionType=ajaxGetTarefasAssincronas`, { exportacao: true }), {
         method: 'POST',
         body: 'idObjeto=-1&idTopico=-1&idTarefa=-1&fileName=-1',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=iso-8859-1' },
       });
     } catch (e) {
       // Falha da exportação em si (não de endereço vencido): o servidor não relê a lista nem repete a exportação.
-      throw FL.erroExportacao(`Não foi possível consultar a exportação no Projudi. ${e.message}`);
+      throw VIAJUD.erroExportacao(`Não foi possível consultar a exportação no Projudi. ${e.message}`);
     }
-    const texto = FL.decodificar(r.buf, r.ct).trim();
+    const texto = VIAJUD.decodificar(r.buf, r.ct).trim();
     if (!texto) return [];
     try {
       return JSON.parse(texto).tarefas || [];
     } catch (e) {
-      throw FL.erroExportacao('O Projudi devolveu a lista de tarefas em formato inesperado.');
+      throw VIAJUD.erroExportacao('O Projudi devolveu a lista de tarefas em formato inesperado.');
     }
   }
 
   // Abre o processo pelo número, lê o índice pelo "Navegar", aciona "Exportar Processo ▼ › Tudo" e espera a
   // tarefa assíncrona ficar pronta. O arquivo é baixado pelo servidor (endereço do serviço de exportação do TJPR).
   async function exportar({ processo, opcoes = {} }) {
-    FL.progresso(`Projudi ${processo.numero}: abrindo o processo pelo número…`);
+    VIAJUD.progresso(`Projudi ${processo.numero}: abrindo o processo pelo número…`);
     const recurso = processo.recurso === true;
-    const p = await FL.html(guardar(processo.url, { recurso }));
+    const p = await VIAJUD.html(guardar(processo.url, { recurso }));
     const numero = processo.numero || numeroNoDoc(p.doc);
-    const cabRecurso = recurso && [...p.doc.querySelectorAll('h1,h2,h3,h4')].find(e => /^Recurso\s/i.test(FL.norm(e.textContent)));
-    const numLido = recurso ? (FL.CNJ.exec(cabRecurso ? FL.norm(cabRecurso.textContent) : '') || [])[0] : numeroNoDoc(p.doc);
+    const cabRecurso = recurso && [...p.doc.querySelectorAll('h1,h2,h3,h4')].find(e => /^Recurso\s/i.test(VIAJUD.norm(e.textContent)));
+    const numLido = recurso ? (VIAJUD.CNJ.exec(cabRecurso ? VIAJUD.norm(cabRecurso.textContent) : '') || [])[0] : numeroNoDoc(p.doc);
     if (recurso && (new URL(guardar(p.url, { recurso: true })).pathname !== PAGINA_RECURSO ||
         !p.doc.querySelector('#recursoForm, form[name=recursoForm]') || !p.doc.querySelector('#navegarRecursoButton'))) {
       throw new Error('O Projudi não abriu os autos do recurso pelo número da Mesa.');
@@ -452,26 +452,26 @@
     // O endereço do processo vem da lista e é cifrado por sessão: depois de um novo login ele abre uma página de
     // erro. Sem a página do processo, o erro é comum (não de exportação), para o servidor reler a lista e repetir.
     const navegar = [...p.doc.querySelectorAll('input, button, a')].some((e) => /navegar/i.test(e.value || e.textContent || ''));
-    if (!navegar || !numLido || FL.digitos(numLido) !== FL.digitos(numero)) {
+    if (!navegar || !numLido || VIAJUD.digitos(numLido) !== VIAJUD.digitos(numero)) {
       throw new Error('O Projudi não abriu a página do processo (o endereço da lista pode ter expirado).');
     }
     const tudo = [...p.doc.querySelectorAll('input, button, a')]
-      .find((e) => /^tudo$/i.test(FL.norm(e.value || e.textContent)) && /exportar\.do/.test(e.getAttribute('onclick') || e.getAttribute('href') || ''));
+      .find((e) => /^tudo$/i.test(VIAJUD.norm(e.value || e.textContent)) && /exportar\.do/.test(e.getAttribute('onclick') || e.getAttribute('href') || ''));
     const m = tudo && `${tudo.getAttribute('onclick') || ''} ${tudo.getAttribute('href') || ''}`.match(recurso ? /\/projudi\/processo\/recursal\/exportar\.do\?[^'"\s]+/ : /\/projudi\/processo\/exportar\.do\?[^'"\s]+/);
-    if (!m) throw FL.erroExportacao('O Projudi não mostrou a opção "Exportar Processo › Tudo" neste processo.');
-    FL.progresso(`Projudi ${numero}: lendo o índice pelo "Navegar"…`);
+    if (!m) throw VIAJUD.erroExportacao('O Projudi não mostrou a opção "Exportar Processo › Tudo" neste processo.');
+    VIAJUD.progresso(`Projudi ${numero}: lendo o índice pelo "Navegar"…`);
     const linkNavegar = recurso ? (p.doc.querySelector('#navegarRecursoButton').getAttribute('onclick') || '')
       .match(/\/projudi\/processo\/recursal\/navegarRecurso\.do\?[^'"\s]+/)?.[0] : urlNavegar(p.doc, p.url);
-    if (!linkNavegar) throw FL.erroExportacao('O Projudi não mostrou como navegar nos autos do recurso.');
-    const arvore = await arvoreViaQuadro(FL.abs(linkNavegar, p.url), recurso);
+    if (!linkNavegar) throw VIAJUD.erroExportacao('O Projudi não mostrou como navegar nos autos do recurso.');
+    const arvore = await arvoreViaQuadro(VIAJUD.abs(linkNavegar, p.url), recurso);
     const eventos = indiceDoProcesso(arvore, lerMovimentos(p.doc));
-    const pacote = pacoteBase(eventos, { ...processo, numero }, arvore.cabecalho || FL.textoDoc(p.doc).slice(0, 3000));
+    const pacote = pacoteBase(eventos, { ...processo, numero }, arvore.cabecalho || VIAJUD.textoDoc(p.doc).slice(0, 3000));
     const antes = new Set((await tarefasAssincronas()).map((t) => String(t.id)));
-    FL.progresso(`Projudi ${numero}: pedindo a exportação completa (Exportar Processo › Tudo)…`);
+    VIAJUD.progresso(`Projudi ${numero}: pedindo a exportação completa (Exportar Processo › Tudo)…`);
     try {
-      await FL.html(guardar(FL.abs(m[0], p.url), { exportacao: true, recurso }));
+      await VIAJUD.html(guardar(VIAJUD.abs(m[0], p.url), { exportacao: true, recurso }));
     } catch (e) {
-      throw FL.erroExportacao(`O Projudi não aceitou o pedido de exportação. ${e.message}`);
+      throw VIAJUD.erroExportacao(`O Projudi não aceitou o pedido de exportação. ${e.message}`);
     }
     const prefixo = numero.slice(0, 10);              // o arquivo se chama "0012079-19_1.pdf"
     const inicio = Date.now();
@@ -480,7 +480,7 @@
       const nossas = (await tarefasAssincronas()).filter((t) => !antes.has(String(t.id)) && String(t.fileName || '').startsWith(prefixo));
       const pronta = nossas.find((t) => ['1', '5'].includes(String(t.status)) && t.url);
       if (pronta) {
-        if (recurso && String(pronta.status) !== '1') throw FL.erroExportacao('O Projudi só disponibilizou uma exportação parcial do recurso.');
+        if (recurso && String(pronta.status) !== '1') throw VIAJUD.erroExportacao('O Projudi só disponibilizou uma exportação parcial do recurso.');
         return {
           pacote,
           arquivos: [{ url: pronta.url, remover: pronta.urlRemove || '', nome: pronta.fileName || '', parcial: String(pronta.status) === '5' }],
@@ -488,21 +488,21 @@
       }
       const falha = nossas.find((t) => !['0', '1', '5'].includes(String(t.status)) || !t.url && String(t.status) !== '0');
       if (falha) {
-        const motivo = FL.textoDoc(new DOMParser().parseFromString(falha.mensagem || '', 'text/html'));
-        throw FL.erroExportacao(`O Projudi não concluiu a exportação. ${FL.norm(motivo).slice(0, 200)}`);
+        const motivo = VIAJUD.textoDoc(new DOMParser().parseFromString(falha.mensagem || '', 'text/html'));
+        throw VIAJUD.erroExportacao(`O Projudi não concluiu a exportação. ${VIAJUD.norm(motivo).slice(0, 200)}`);
       }
       if (!nossas.length && Date.now() - inicio > (opcoes.limiteRegistroMs || 90000)) {
-        throw FL.erroExportacao('O Projudi não registrou a exportação do processo.');
+        throw VIAJUD.erroExportacao('O Projudi não registrou a exportação do processo.');
       }
-      if (Date.now() > limite) throw FL.erroExportacao('A exportação do Projudi não ficou pronta a tempo.');
-      FL.progresso(`Projudi ${numero}: aguardando o arquivo da exportação…`);
-      await FL.sleep(opcoes.intervaloExportacaoMs || 5000);
+      if (Date.now() > limite) throw VIAJUD.erroExportacao('A exportação do Projudi não ficou pronta a tempo.');
+      VIAJUD.progresso(`Projudi ${numero}: aguardando o arquivo da exportação…`);
+      await VIAJUD.sleep(opcoes.intervaloExportacaoMs || 5000);
     }
   }
 
   async function coletar({ processo, opcoes = {} }) {
-    FL.progresso(`Projudi ${processo.numero}: abrindo o processo pelo número…`);
-    const p = await FL.html(guardar(processo.url));
+    VIAJUD.progresso(`Projudi ${processo.numero}: abrindo o processo pelo número…`);
+    const p = await VIAJUD.html(guardar(processo.url));
     return { pacote: await pacoteDoProcesso(p.doc, p.url, processo, opcoes) };
   }
 
@@ -527,14 +527,14 @@
           ['/projudi/arquivo.do', '/projudi/processo/arquivo.do'].includes(u.pathname) ? u.href : '';
       } catch { return ''; }
     };
-    const url = await FL.quadro(guardar(navegar), (d) => {
-      const docs = FL.frames(d);
+    const url = await VIAJUD.quadro(guardar(navegar), (d) => {
+      const docs = VIAJUD.frames(d);
       const menu = docs.find(x => x.defaultView?.name === 'menumov' && x.readyState === 'complete');
       const principal = docs.find(x => x.defaultView?.name === 'principal');
       if (!menu || !principal) return null;
       if (!acionado) {
         const folhas = [...menu.querySelectorAll('[onclick*="updateSelecionado"]')].filter(e => {
-          const numero = /^(\d+\.\d+)\s/.exec(FL.norm(e.textContent));
+          const numero = /^(\d+\.\d+)\s/.exec(VIAJUD.norm(e.textContent));
           const comando = e.getAttribute('onclick') || '';
           return numero?.[1] === id && /^\s*updateSelecionado\(\d+\);?\s*$/.test(comando);
         });
@@ -548,9 +548,9 @@
       return autorizarPdf(principal.location.href, inicial) || [...principal.querySelectorAll('iframe[src],embed[src],object[data]')]
         .map(e => autorizarPdf(e.getAttribute('src') || e.getAttribute('data'), principal.location.href)).find(Boolean) || null;
     }, 30000);
-    const r = await FL.pedir(url);
-    if (!autorizarPdf(r.url,url) || !FL.ehPdf(r)) return {};
-    return { mime:'application/pdf', b64:FL.b64(r.buf) };
+    const r = await VIAJUD.pedir(url);
+    if (!autorizarPdf(r.url,url) || !VIAJUD.ehPdf(r)) return {};
+    return { mime:'application/pdf', b64:VIAJUD.b64(r.buf) };
   }
   // Consulta limitada ao link explícito dos autos de origem na ficha do recurso.
   // Não executa JavaScript do portal, não usa pesquisa livre nem abre a fila de intimações.
@@ -560,19 +560,19 @@
     try {
       const u = new URL(guardar(processo.url, { recurso: true }));
       if (u.pathname !== PAGINA_RECURSO) return falhar('A origem não é um recurso consultável.');
-      recurso = await FL.html(u.href);
+      recurso = await VIAJUD.html(u.href);
       if (new URL(guardar(recurso.url, { recurso: true })).pathname !== PAGINA_RECURSO) throw Error();
     } catch { return falhar('Não foi possível abrir o recurso pela rota de leitura.'); }
     const form = recurso.doc.querySelector('#recursoForm, form[name=recursoForm]');
-    const titulo = [...recurso.doc.querySelectorAll('h3')].find(e => /^Recurso\s/i.test(FL.norm(e.textContent)));
-    if (!form || !titulo || (FL.CNJ.exec(FL.norm(titulo.textContent)) || [])[0] !== processo.numero) {
+    const titulo = [...recurso.doc.querySelectorAll('h3')].find(e => /^Recurso\s/i.test(VIAJUD.norm(e.textContent)));
+    if (!form || !titulo || (VIAJUD.CNJ.exec(VIAJUD.norm(titulo.textContent)) || [])[0] !== processo.numero) {
       return falhar('O portal não confirmou o número do recurso.');
     }
     const vinculos = new Map();
     for (const a of form.querySelectorAll('a[href]')) {
-      const texto = FL.norm(a.textContent);
+      const texto = VIAJUD.norm(a.textContent);
       if (!/^Processo\s*:/i.test(texto)) continue;
-      const numero = (FL.CNJ.exec(texto) || [])[0];
+      const numero = (VIAJUD.CNJ.exec(texto) || [])[0];
       if (!numero || numero === processo.numero) continue;
       try {
         const u = new URL(a.getAttribute('href'), recurso.url);
@@ -585,7 +585,7 @@
     const [[numero,url]] = vinculos;
     if (pedido && pedido.numero !== numero) return falhar('O vínculo do processo de origem mudou. Nada foi baixado.');
     try {
-      const p = await FL.html(guardar(url));
+      const p = await VIAJUD.html(guardar(url));
       if (new URL(guardar(p.url)).pathname !== '/projudi/processo.do' || numeroNoDoc(p.doc) !== numero) {
         return falhar('O tribunal não confirmou os autos de origem ou exige acesso que não pode ser realizado em modo leitura.');
       }
@@ -607,7 +607,7 @@
       return {relacionado:{numero,doc,arquivo}};
     } catch { return falhar('O índice ou o PDF não pôde ser aberto pelas rotas de leitura do Projudi.'); }
   }
-  FL.registrar({
+  VIAJUD.registrar({
     relacionado,
     identificar: async () => identificar(),
     abrir_intimacoes: async () => { await garantirAbaIntimacoes(); return identificar(); },

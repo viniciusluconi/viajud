@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scijud — instalação na VPS (Ubuntu 24.04/22.04 LTS ou Debian 12).
+# Viajud — instalação na VPS (Ubuntu 24.04/22.04 LTS ou Debian 12).
 #
 #   sudo bash instalar.sh srv123456.hstgr.cloud      # com domínio: HTTPS automático (Let's Encrypt)
 #   sudo bash instalar.sh 203.0.113.10               # só o IP: HTTPS com certificado próprio (alerta no navegador)
@@ -11,19 +11,19 @@
 #   --atualizar    usado pelo atualizar.sh: mantém o endereço salvo na instalação
 #
 # O script pode ser rodado de novo quantas vezes for preciso: o que já está instalado é conferido e
-# mantido, e os dados (/var/lib/fl-intimacoes) nunca são apagados.
+# mantido, e os dados (/var/lib/viajud) nunca são apagados.
 set -Eeuo pipefail
 
 # ------------------------------------------------------------------ constantes
-SERVICO=fl-intimacoes
-USUARIO=fl-intimacoes
-BASE=/opt/fl-intimacoes
+SERVICO=viajud
+USUARIO=viajud
+BASE=/opt/viajud
 CODIGO=$BASE/app
 VENV=$BASE/venv
 NAVEGADORES=$BASE/navegadores
 ASSINADOR=$BASE/assinador-tjpr
-DADOS=/var/lib/fl-intimacoes
-CONF_DIR=/etc/fl-intimacoes
+DADOS=/var/lib/viajud
+CONF_DIR=/etc/viajud
 CONF=$CONF_DIR/instalacao.conf
 PORTA=8765
 ORIGEM="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,7 +54,7 @@ done
 
 [ "$(id -u)" -eq 0 ] || falhar "Rode como root: sudo bash instalar.sh <domínio>"
 [ -f "$ORIGEM/app/main.py" ] && [ -f "$ORIGEM/requirements.txt" ] \
-  || falhar "Rode o script de dentro da pasta do Scijud (onde ficam app/, web/ e motor/)."
+  || falhar "Rode o script de dentro da pasta do Viajud (onde ficam app/, web/ e motor/)."
 . /etc/os-release
 case "${ID:-}" in ubuntu|debian) ;; *) falhar "Sistema não suportado (${PRETTY_NAME:-?}). Use Ubuntu 24.04 LTS." ;; esac
 
@@ -72,7 +72,7 @@ eh_ip() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ || "$1" == *:* ]]; }
 
 VERSAO="$(sed -n 's/^VERSAO = "\(.*\)"/\1/p' "$ORIGEM/app/__init__.py")"
 echo
-echo "${NG}  Scijud ${VERSAO} — $([ "$ATUALIZAR" = 1 ] && echo atualização || echo instalação) na VPS${NN}"
+echo "${NG}  Viajud ${VERSAO} — $([ "$ATUALIZAR" = 1 ] && echo atualização || echo instalação) na VPS${NN}"
 echo "  Sistema:  ${PRETTY_NAME}"
 echo "  Endereço: ${DOMINIO:-(sem proxy HTTPS)}"
 
@@ -146,7 +146,7 @@ if [ "$ORIGEM" != "$CODIGO" ]; then
   for f in requirements.txt LEIA-ME.md; do
     if [ -f "$ORIGEM/$f" ]; then install -m 0644 "$ORIGEM/$f" "$CODIGO/$f"; fi
   done
-  # Os scripts ficam também na cópia instalada: "sudo bash /opt/fl-intimacoes/app/instalar.sh" repara a instalação.
+  # Os scripts ficam também na cópia instalada: "sudo bash /opt/viajud/app/instalar.sh" repara a instalação.
   for f in instalar.sh atualizar.sh backup.sh; do
     if [ -f "$ORIGEM/$f" ]; then install -m 0755 "$ORIGEM/$f" "$CODIGO/$f"; fi
   done
@@ -218,9 +218,9 @@ fi
 # ------------------------------------------------------------------ 7. serviço
 titulo "Serviço $SERVICO (systemd)"
 cat > /etc/systemd/system/$SERVICO.service <<EOF
-# Scijud — gerado por instalar.sh. Alterações aqui são sobrescritas na próxima atualização.
+# Viajud — gerado por instalar.sh. Alterações aqui são sobrescritas na próxima atualização.
 [Unit]
-Description=Scijud (servidor web)
+Description=Viajud (servidor web)
 After=network-online.target
 Wants=network-online.target
 
@@ -229,7 +229,7 @@ Type=simple
 User=$USUARIO
 Group=$USUARIO
 WorkingDirectory=$CODIGO
-Environment=FL_DADOS=$DADOS
+Environment=VIAJUD_DADOS=$DADOS
 Environment=HOME=$DADOS
 Environment=PLAYWRIGHT_BROWSERS_PATH=$NAVEGADORES
 Environment=PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
@@ -295,11 +295,11 @@ if [ "$COM_HTTPS" = 1 ]; then
     TLS=""; HSTS=$'\t\tStrict-Transport-Security "max-age=31536000"'
   fi
   CADDYFILE=/etc/caddy/Caddyfile
-  if [ -f "$CADDYFILE" ] && ! grep -q 'gerado por instalar.sh do Scijud' "$CADDYFILE"; then
-    cp "$CADDYFILE" "$CADDYFILE.antes-do-scijud.$(date +%Y%m%d%H%M%S)"
+  if [ -f "$CADDYFILE" ] && ! grep -q 'gerado por instalar.sh do Viajud' "$CADDYFILE"; then
+    cp "$CADDYFILE" "$CADDYFILE.antes-do-viajud.$(date +%Y%m%d%H%M%S)"
   fi
   cat > "$CADDYFILE" <<EOF
-# Scijud — gerado por instalar.sh do Scijud. Alterações aqui são sobrescritas na próxima atualização.
+# Viajud — gerado por instalar.sh do Viajud. Alterações aqui são sobrescritas na próxima atualização.
 $DOMINIO {
 $TLS
 	encode zstd gzip
@@ -357,7 +357,7 @@ EOF
 # ------------------------------------------------------------------ resumo
 trap - ERR
 echo
-echo "${VD}${NG}  Scijud ${VERSAO} $([ "$ATUALIZAR" = 1 ] && echo atualizado || echo instalado).${NN}"
+echo "${VD}${NG}  Viajud ${VERSAO} $([ "$ATUALIZAR" = 1 ] && echo atualizado || echo instalado).${NN}"
 if [ "$COM_HTTPS" = 1 ]; then
   echo "  Abra: ${NG}https://$DOMINIO${NN}"
   eh_ip "$DOMINIO" && echo "  (pelo IP o navegador alerta sobre o certificado: aceite para continuar)"

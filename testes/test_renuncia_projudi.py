@@ -187,7 +187,7 @@ def teste():
             url = urlsplit(req.url)
             if url.hostname != "aplicativo.test":
                 return route.abort()
-            h = {k:v for k,v in req.headers.items() if k in ("x-fl", "content-type")}
+            h = {k:v for k,v in req.headers.items() if k in ("x-viajud", "content-type")}
             resposta = equipe.request(req.method, url.path, params=url.query, headers=h, content=req.post_data_buffer)
             route.fulfill(status=resposta.status_code, content_type=resposta.headers.get("content-type"), body=resposta.content)
 

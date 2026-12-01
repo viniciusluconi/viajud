@@ -23,7 +23,7 @@ SENHA = "senha de teste"
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import cripto, db, sistemas
         from app.config import PERFIS
         db.iniciar()

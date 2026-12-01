@@ -1,7 +1,7 @@
 """Equipe e Meu perfil: cadastro, edição, desativação e exclusão de usuários; dados, senha e sessões do próprio usuário;
 migração do banco anterior à 2.10; telas no computador e no celular, em banco temporário.
 
-PLAYWRIGHT_BROWSERS_PATH=/opt/fl-intimacoes/ms-playwright ../venv/bin/python testes/test_equipe_perfil.py
+PLAYWRIGHT_BROWSERS_PATH=/opt/viajud/ms-playwright ../venv/bin/python testes/test_equipe_perfil.py
 """
 import os
 import sqlite3
@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 DADOS = TemporaryDirectory()
-os.environ["FL_DADOS"] = DADOS.name
+os.environ["VIAJUD_DADOS"] = DADOS.name
 
 from fastapi.testclient import TestClient  # noqa: E402
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
@@ -21,7 +21,7 @@ from playwright.sync_api import expect, sync_playwright  # noqa: E402
 from app import auth, db, main, pipeline  # noqa: E402
 from app.config import BANCO  # noqa: E402
 
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 
 
 def migrar_banco_antigo():
@@ -150,7 +150,7 @@ def pagina(browser, cliente, erros, largura=1280, altura=800, toque=False):
         url = urlsplit(req.url)
         if url.hostname != "aplicativo.test":
             return route.abort()
-        h = {k: v for k, v in req.headers.items() if k in ("x-fl", "content-type")}
+        h = {k: v for k, v in req.headers.items() if k in ("x-viajud", "content-type")}
         r = cliente.request(req.method, url.path, params=url.query, headers=h, content=req.post_data_buffer)
         route.fulfill(status=r.status_code, content_type=r.headers.get("content-type"), body=r.content)
 

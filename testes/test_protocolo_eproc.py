@@ -17,11 +17,11 @@ from pypdf import PdfWriter
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 TEMP = TemporaryDirectory()
-os.environ["FL_DADOS"] = TEMP.name
+os.environ["VIAJUD_DADOS"] = TEMP.name
 from app import db, eproc, main, pipeline, sistemas
 from app.config import SAIDA, TRABALHO
 
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 PROXY = {"server": "http://127.0.0.1:9"}
 ORIGEM = "https://eproc1g.tjpr.jus.br"
 DIA = "12/11/2026 16:14:15"
@@ -290,7 +290,7 @@ def principal():
         u = urlsplit(r.url)
         if u.hostname != "app.test":
             return route.abort()
-        h = {k: v for k, v in r.headers.items() if k in ("x-fl", "content-type")}
+        h = {k: v for k, v in r.headers.items() if k in ("x-viajud", "content-type")}
         resp = cliente.request(r.method, u.path, params=u.query, headers=h, content=r.post_data_buffer)
         route.fulfill(status=resp.status_code, content_type=resp.headers.get("content-type"), body=resp.content)
 

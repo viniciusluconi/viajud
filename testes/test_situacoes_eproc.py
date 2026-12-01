@@ -1,7 +1,7 @@
 """Painel do Advogado do eproc nas duas listas (pendentes de citação/intimação e prazo em aberto), com a assinatura
 estável na ciência, a migração das assinaturas antigas e o seletor de situação na lista do aplicativo.
 
-PLAYWRIGHT_BROWSERS_PATH=/opt/fl-intimacoes/ms-playwright ../venv/bin/python testes/test_situacoes_eproc.py
+PLAYWRIGHT_BROWSERS_PATH=/opt/viajud/ms-playwright ../venv/bin/python testes/test_situacoes_eproc.py
 """
 import os
 import sys
@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 DADOS = TemporaryDirectory()
-os.environ["FL_DADOS"] = DADOS.name
+os.environ["VIAJUD_DADOS"] = DADOS.name
 
 from fastapi.testclient import TestClient  # noqa: E402
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright  # noqa: E402
 from app import cripto, db, eproc, main, pipeline, sistemas  # noqa: E402
 from test_acoes_fila import pagina  # noqa: E402
 
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 ABERTO = "6006123-17.2026.8.16.0021"      # só com prazo em aberto
 MISTO = "6006352-74.2026.8.16.0021"       # uma pendente e uma com prazo em aberto
 PENDENTE = "6006514-69.2026.8.16.0021"    # só pendente
@@ -238,15 +238,15 @@ def main_teste():
         linha = pag.locator("#tbody tr[data-id]").first
         expect(linha.locator("a.numero-processo")).to_have_text(MISTO)
         expect(linha.locator(".prazo-col")).to_have_text("15 dias")
-        if os.environ.get("FL_CAPTURA"):
+        if os.environ.get("VIAJUD_CAPTURA"):
             pag.set_viewport_size({"width": 1366, "height": 560})
-            pag.screenshot(path=os.environ["FL_CAPTURA"].replace(".png", "-pendentes.png"))
+            pag.screenshot(path=os.environ["VIAJUD_CAPTURA"].replace(".png", "-pendentes.png"))
         situacao.get_by_label("Com prazo em aberto").check()
         expect(pag.locator("#tbody tr[data-id]")).to_have_count(3)
         expect(pag.locator("#tbody").get_by_text(LEGADO)).to_have_count(0)
         expect(pag.locator("#thead")).not_to_contain_text("Ciência até")
-        if os.environ.get("FL_CAPTURA"):
-            pag.screenshot(path=os.environ["FL_CAPTURA"].replace(".png", "-prazo-aberto.png"))
+        if os.environ.get("VIAJUD_CAPTURA"):
+            pag.screenshot(path=os.environ["VIAJUD_CAPTURA"].replace(".png", "-prazo-aberto.png"))
         mid = db.um("SELECT id FROM processos WHERE numero=?", (MISTO,))["id"]
         pag.goto(f"https://aplicativo.test/#processo/{mid}/intimacoes")
         expect(pag.locator(".intim").first).to_be_visible()

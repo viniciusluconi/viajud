@@ -5,7 +5,7 @@ sem a sessão do app, e respondiam "Faça login para continuar".
 
 Só roda no Windows: usa o registro e os programas do sistema.
 
-Uso: FL_DADOS=... python testes/test_desktop_arquivos.py
+Uso: VIAJUD_DADOS=... python testes/test_desktop_arquivos.py
 """
 import os
 import sys
@@ -63,7 +63,7 @@ cookie = {"v": ""}
 def pedir(metodo, caminho, corpo=None, com_cookie=True):
     dados_req = json.dumps(corpo).encode() if corpo is not None else None
     req = urllib.request.Request(base + caminho, data=dados_req, method=metodo)
-    req.add_header("X-FL", "1")
+    req.add_header("X-VIAJUD", "1")
     if dados_req:
         req.add_header("Content-Type", "application/json")
     if com_cookie and cookie["v"]:
@@ -89,9 +89,9 @@ def conferir(descricao, condicao, detalhe=""):
 
 
 # usuário de teste (primeiro acesso cria o administrador)
-st, _ = pedir("POST", "/api/setup", {"nome": "Teste", "login": "teste", "senha": "teste-scijud"})
+st, _ = pedir("POST", "/api/setup", {"nome": "Teste", "login": "teste", "senha": "teste-viajud"})
 if st != 200:
-    pedir("POST", "/api/login", {"login": "teste", "senha": "teste-scijud"})
+    pedir("POST", "/api/login", {"login": "teste", "senha": "teste-viajud"})
 
 st, r = pedir("GET", "/api/desktop")
 conferir("/api/desktop responde e detecta o Word", st == 200 and r.get("desktop") and r.get("word") is True, f"{st} {r}")

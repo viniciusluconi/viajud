@@ -20,7 +20,7 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Na
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 NUM_PJ = "0001234-56.2026.8.16.0021"
 NUM_EP = "6001234-56.2026.8.16.0021"
 URL_PJ = "https://projudi.tjpr.jus.br/projudi/processo.do?_tj=proc"
@@ -489,7 +489,7 @@ def testar_fluxos(dados):
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         testar_separacao(dados)
         testar_pacote(dados)
         testar_fluxos(dados)

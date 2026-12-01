@@ -18,13 +18,13 @@ from fastapi.testclient import TestClient
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 NUMERO = "5001234-56.2026.8.24.0023"
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 S = "eproc_tjsc"
 
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import cripto, db, main, pipeline, sistemas
         from app.config import NOME_SISTEMA
 

@@ -1,7 +1,7 @@
 """Mesa do Projudi nas duas situações (Aguardando ciência e Aguardando cumprimento), com a assinatura estável na ciência
 e o seletor de situação na lista do aplicativo.
 
-PLAYWRIGHT_BROWSERS_PATH=/opt/fl-intimacoes/ms-playwright ../venv/bin/python testes/test_situacoes_projudi.py
+PLAYWRIGHT_BROWSERS_PATH=/opt/viajud/ms-playwright ../venv/bin/python testes/test_situacoes_projudi.py
 """
 from pathlib import Path
 

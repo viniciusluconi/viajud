@@ -47,7 +47,7 @@ def _catalogar(nav, processo):
 def _localizar_lidas(nav, processo):
     from . import pipeline
     if not _ja_cientificado(processo):
-        raise ErroProtocolo("No Projudi, registre a ciência dos prazos e atualize a lista no Scijud antes de consultar os movimentos. A consulta não registra ciência.")
+        raise ErroProtocolo("No Projudi, registre a ciência dos prazos e atualize a lista no Viajud antes de consultar os movimentos. A consulta não registra ciência.")
     nav._preparar_protocolo()
     opcoes = {**pipeline.opcoes_lista("projudi"), "localizarNumero": processo["numero"]}
     def listar(lidas):

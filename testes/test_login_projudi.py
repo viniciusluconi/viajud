@@ -5,7 +5,7 @@ em outra origem, dentro do quadro) com CPF/CNPJ, senha e "Mantenha-me conectado"
 aba Intimações. Também cobre a sessão aberta no perfil de Gerente (troca pelo atalho do cabeçalho ou por login novo).
 Não acessa o tribunal.
 
-Uso: FL_DADOS=/tmp/fl_teste_login python3 testes/test_login_projudi.py
+Uso: VIAJUD_DADOS=/tmp/viajud_teste_login python3 testes/test_login_projudi.py
 """
 import base64
 import hashlib
@@ -23,8 +23,8 @@ from urllib.parse import parse_qs, quote, urlparse
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-os.environ.setdefault("FL_DADOS", "/tmp/fl_teste_login")
-shutil.rmtree(os.environ["FL_DADOS"], ignore_errors=True)
+os.environ.setdefault("VIAJUD_DADOS", "/tmp/viajud_teste_login")
+shutil.rmtree(os.environ["VIAJUD_DADOS"], ignore_errors=True)
 
 from app import cripto, db, sistemas  # noqa: E402
 

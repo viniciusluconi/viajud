@@ -14,12 +14,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 NUMERO = "0001234-56.2024.8.16.0021"
 TEOR = "Despacho de teste. Intime-se a parte para apresentar o cálculo atualizado."
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import cripto, db, main, pipeline, sistemas
 
         db.iniciar()

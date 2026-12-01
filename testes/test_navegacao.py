@@ -63,7 +63,7 @@ def conferir_cabecalho(pag):
     expect(pag.get_by_role("tab")).to_have_count(0)
     expect(pag.locator("#secao-mesa")).to_have_text("TJPR (Projudi)")
     # Barra de endereço: o caminho da página atual.
-    expect(pag.locator("#trilha-endereco li")).to_have_text(["Scijud", "Intimações", "TJPR", "Projudi"])
+    expect(pag.locator("#trilha-endereco li")).to_have_text(["Viajud", "Intimações", "TJPR", "Projudi"])
     # Sem os botões Voltar, Avançar, Acima e Atualizar: na barra, só o botão do painel.
     expect(pag.locator(".botoes-navegacao button")).to_have_count(1)
     expect(pag.locator('.cabecalho-app [data-nav]:not([data-nav=painel])')).to_have_count(0)

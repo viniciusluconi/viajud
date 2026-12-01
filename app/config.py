@@ -6,7 +6,7 @@ from pathlib import Path
 # junção para o código-fonte, e resolve() seguiria a junção para fora da instalação
 # (certificado.py procura o assinador-tjpr ao lado desta pasta).
 RAIZ = Path(os.path.abspath(__file__)).parent.parent
-DADOS = Path(os.environ.get("FL_DADOS", str(RAIZ / "dados"))).resolve()
+DADOS = Path(os.environ.get("VIAJUD_DADOS", str(RAIZ / "dados"))).resolve()
 MOTOR = RAIZ / "motor"
 WEB = RAIZ / "web"
 COLETORES = RAIZ / "app" / "coletores"
@@ -15,7 +15,7 @@ TRABALHO = DADOS / "trabalho"      # pacotes coletados (lidos pelo Claude)
 SAIDA = DADOS / "saida"            # peças e relatórios para download
 PERFIS = DADOS / "perfis"          # perfis persistentes do Chromium (sessões dos sistemas)
 DIAGNOSTICO = DADOS / "diagnostico"
-BANCO = DADOS / "fl.db"
+BANCO = DADOS / "viajud.db"
 CHAVE = DADOS / "chave.key"
 
 GERADOR = MOTOR / "sistema" / "gerar_peticao.py"
@@ -45,7 +45,7 @@ TRIBUNAIS_EPROC = {
                    "sso_extra": ("eproc-sso.trf4.jus.br",)},
 }
 # Segundo grau usa uma fonte independente, com credenciais e perfil próprios.
-SEGUNDO_GRAU_ATIVO = os.environ.get("FL_SEGUNDO_GRAU") == "1"
+SEGUNDO_GRAU_ATIVO = os.environ.get("VIAJUD_SEGUNDO_GRAU") == "1"
 ORIGENS_2G = {"eproc_tjpr_2g": "eproc", "eproc_tjsc_2g": "eproc_tjsc",
               "eproc_tjrs_2g": "eproc_tjrs", "eproc_trf4_2g": None}
 TRIBUNAIS_EPROC.update({

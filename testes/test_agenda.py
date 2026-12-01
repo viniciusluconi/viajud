@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 FALHAS = []
 
 
@@ -29,7 +29,7 @@ def confere(nome, obtido, esperado):
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import agenda, cripto, db, horario, main, pipeline, sistemas
         db.iniciar()
         for k, v in main.PADROES.items():

@@ -45,7 +45,7 @@ def main_teste():
             url = urlsplit(req.url)
             if url.hostname != "aplicativo.test":
                 return route.abort()
-            cabecalhos = {k: v for k, v in req.headers.items() if k in ("x-fl", "content-type")}
+            cabecalhos = {k: v for k, v in req.headers.items() if k in ("x-viajud", "content-type")}
             resp = equipe.request(req.method, url.path, params=url.query, headers=cabecalhos, content=req.post_data_buffer)
             route.fulfill(status=resp.status_code, content_type=resp.headers.get("content-type"), body=resp.content)
 
@@ -87,8 +87,8 @@ def main_teste():
             for caixa in modal.locator("[data-urgente]").all():
                 expect(caixa).not_to_be_checked()
             modal.get_by_label(f"Pedido de urgência em {casos[1].numero}").check()
-            if os.environ.get("FL_CAPTURA"):
-                modal.screenshot(path=os.environ["FL_CAPTURA"])
+            if os.environ.get("VIAJUD_CAPTURA"):
+                modal.screenshot(path=os.environ["VIAJUD_CAPTURA"])
             casos[1].lidas_parciais = {1}
             db.executar("UPDATE processos SET versao=versao+1 WHERE id=?", (ids[2],))
             with pag.expect_response(lambda r: urlsplit(r.url).path == LOTE) as resposta:

@@ -1,4 +1,4 @@
-// Scijud: ponte entre o servidor (Playwright) e os coletores da extensão.
+// Viajud: ponte entre o servidor (Playwright) e os coletores da extensão.
 // Substitui o chrome.runtime da extensão: o progresso vai para o servidor e os comandos chegam por __FL_COMANDO__.
 (() => {
   if (globalThis.__FL_PONTE__) return;

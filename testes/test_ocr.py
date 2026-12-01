@@ -73,7 +73,7 @@ def main_teste():
         print("tesseract ou pdftoppm ausente: teste do OCR não executado.")
         return
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import analise, db, openai_ia
         db.iniciar()
         escaneado = pdf_escaneado(CERTIDAO, rodape_pj("4.1", "JUNTADA DE CERTIDÃO", "Certidão"), dados, "certidao")

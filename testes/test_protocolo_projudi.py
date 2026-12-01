@@ -1,6 +1,6 @@
 """Fluxo completo com o JAR oficial, certificado efêmero e todas as páginas do tribunal simuladas.
 
-PLAYWRIGHT_BROWSERS_PATH=/opt/fl-intimacoes/ms-playwright ../venv/bin/python testes/test_protocolo_projudi.py
+PLAYWRIGHT_BROWSERS_PATH=/opt/viajud/ms-playwright ../venv/bin/python testes/test_protocolo_projudi.py
 """
 import base64
 import json
@@ -22,13 +22,13 @@ from pypdf import PdfWriter
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 DADOS = TemporaryDirectory()
-os.environ["FL_DADOS"] = DADOS.name
+os.environ["VIAJUD_DADOS"] = DADOS.name
 from app import db, gerador, main, pipeline, protocolo, sistemas  # noqa: E402
 from app.config import SAIDA  # noqa: E402
 
 AUTOS = "0001234-56.2024.8.16.0021"
 RECIBO = "086400512720261120085729"
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 
 
 def certificado_teste():

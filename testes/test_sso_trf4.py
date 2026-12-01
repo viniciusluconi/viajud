@@ -23,7 +23,7 @@ PDPJ = "https://sso.cloud.pje.jus.br"
 TRF4 = "https://eproc-sso.trf4.jus.br"
 PAINEL = EPROC + "/eprocV2/controlador.php?acao=painel_adv_listar"
 CHAVE = "JBSWY3DPEHPK3PXP"
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 
 CAIXAS = """<form id="kc-otp-login-form" method="post" action="/realms/eproc/login-actions/otp">
   <label>Código de uso único</label><input id="otp" name="otp" type="hidden">
@@ -44,7 +44,7 @@ CAIXAS = """<form id="kc-otp-login-form" method="post" action="/realms/eproc/log
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import db, main, sistemas
         db.iniciar()
         c = TestClient(main.app)

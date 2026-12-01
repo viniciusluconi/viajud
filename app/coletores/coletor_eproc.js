@@ -1,5 +1,5 @@
-// Scijud: coletor do eproc (TJPR, TJSC, TJRS, JFPR, JFSC, JFRS). Roda na aba logada do eproc, sem IA.
-// O tribunal vem de globalThis.FL_SISTEMA, que o servidor põe na frente deste código (sistemas._scripts).
+// Viajud: coletor do eproc (TJPR, TJSC, TJRS, JFPR, JFSC, JFRS). Roda na aba logada do eproc, sem IA.
+// O tribunal vem de globalThis.VIAJUD_SISTEMA, que o servidor põe na frente deste código (sistemas._scripts).
 // Regras: lista SOMENTE "Processos pendentes de citação/intimação" e "Processos com prazo em aberto"
 // (Painel do Advogado > Citações/Intimações);
 // abre o processo SEMPRE pelo link do número; lê os documentos dos eventos na própria página do processo;
@@ -8,9 +8,9 @@
 (() => {
   if (globalThis.__FL_EPROC__) return;
   globalThis.__FL_EPROC__ = true;
-  const FL = globalThis.FL;
+  const VIAJUD = globalThis.VIAJUD;
 
-  const CTX = globalThis.FL_SISTEMA || { sistema: 'eproc', host: 'eproc1g.tjpr.jus.br', tribunal: 'TJPR' };
+  const CTX = globalThis.VIAJUD_SISTEMA || { sistema: 'eproc', host: 'eproc1g.tjpr.jus.br', tribunal: 'TJPR' };
   const HOST = CTX.host;
   const SISTEMA = CTX.sistema;
   const TRIBUNAL = CTX.tribunal;
@@ -43,7 +43,7 @@
   // ----------------------------------------------------------------- eventos
   function tabelaEventos(doc) {
     return [...doc.querySelectorAll('table')].find((t) => {
-      const h = [...t.querySelectorAll('th')].map((th) => FL.norm(th.textContent)).join('|');
+      const h = [...t.querySelectorAll('th')].map((th) => VIAJUD.norm(th.textContent)).join('|');
       return /Evento/i.test(h) && /Documentos/i.test(h);
     });
   }
@@ -51,7 +51,7 @@
   function lerEventos(doc, base) {
     const tabela = tabelaEventos(doc);
     if (!tabela) return [];
-    const ths = [...tabela.querySelectorAll('th')].map((th) => FL.norm(th.textContent));
+    const ths = [...tabela.querySelectorAll('th')].map((th) => VIAJUD.norm(th.textContent));
     const idx = (re, padrao) => { const i = ths.findIndex((t) => re.test(t)); return i >= 0 ? i : padrao; };
     const I = { seq: idx(/^Evento$/i, 0), data: idx(/Data/i, 1), desc: idx(/Descri/i, 2), usuario: idx(/Usu[aá]rio/i, 3), docs: idx(/Documentos/i, 4) };
     const eventos = [];
@@ -59,24 +59,24 @@
     for (const tr of tabela.querySelectorAll('tr')) {
       const tds = [...tr.querySelectorAll(':scope > td')];
       if (tds.length < 4) continue;
-      const seq = parseInt(FL.norm((tds[I.seq] || tds[0]).textContent), 10);
+      const seq = parseInt(VIAJUD.norm((tds[I.seq] || tds[0]).textContent), 10);
       if (!seq || vistos.has(seq)) continue;
       vistos.add(seq);
       const tdDocs = tds[I.docs] || tds[tds.length - 1];
       const urls = new Set();
       const docs = [];
       [...tdDocs.querySelectorAll('a[href*="acao=acessar_documento"]')].forEach((a, k) => {
-        const url = FL.abs(a.getAttribute('href'), base);
+        const url = VIAJUD.abs(a.getAttribute('href'), base);
         if (urls.has(url)) return;
         urls.add(url);
-        const rotulo = FL.norm(a.textContent) || a.getAttribute('data-nome') || `DOC${k + 1}`;
+        const rotulo = VIAJUD.norm(a.textContent) || a.getAttribute('data-nome') || `DOC${k + 1}`;
         docs.push({ seq, id: `${seq}, ${rotulo}`, rotulo, url, mime: a.getAttribute('data-mimetype') || '' });
       });
       eventos.push({
         seq,
-        data: FL.norm((tds[I.data] || {}).textContent || '').slice(0, 19),
-        descricao: FL.norm((tds[I.desc] || {}).textContent || '').slice(0, 900),
-        por: FL.norm((tds[I.usuario] || {}).textContent || '').slice(0, 80),
+        data: VIAJUD.norm((tds[I.data] || {}).textContent || '').slice(0, 19),
+        descricao: VIAJUD.norm((tds[I.desc] || {}).textContent || '').slice(0, 900),
+        por: VIAJUD.norm((tds[I.usuario] || {}).textContent || '').slice(0, 80),
         docs,
       });
     }
@@ -90,13 +90,13 @@
     const t = tabelaEventos(c);
     if (t) t.remove();
     c.querySelectorAll('#divInfraMenu, nav, script, style').forEach((e) => e.remove());
-    return FL.textoElemento(c).slice(0, 15000);
+    return VIAJUD.textoElemento(c).slice(0, 15000);
   }
 
   function urlDocumento(src, base) {
     if (!src) return null;
     try {
-      const url = new URL(guardar(FL.abs(src, base)));
+      const url = new URL(guardar(VIAJUD.abs(src, base)));
       if (url.origin === location.origin && /^acessar_documento\w*$/.test(url.searchParams.get('acao'))) return url;
     } catch { /* o visualizador também contém links de navegação */ }
     return null;
@@ -119,16 +119,16 @@
     const visitados = new Set();
     while (url && !visitados.has(url.href) && visitados.size < 5) {
       visitados.add(url.href);
-      const r = await FL.pedir(url.href, { mode: 'same-origin' });
+      const r = await VIAJUD.pedir(url.href, { mode: 'same-origin' });
       if (!urlDocumento(r.url, url.href)) throw new Error('O eproc redirecionou a leitura para fora do documento.');
       if (!r.buf.length) throw new Error('O documento retornou vazio.');
-      if (FL.ehPdf(r)) return FL.conteudo(r);
-      if (!FL.ehHtml(r)) {
-        const c = FL.conteudo(r);
+      if (VIAJUD.ehPdf(r)) return VIAJUD.conteudo(r);
+      if (!VIAJUD.ehHtml(r)) {
+        const c = VIAJUD.conteudo(r);
         if (!/^text\//i.test(r.ct) || !c.texto.trim()) throw new Error('O eproc não retornou PDF nem texto legível.');
         return c;
       }
-      const doc = new DOMParser().parseFromString(FL.decodificar(r.buf, r.ct), 'text/html');
+      const doc = new DOMParser().parseFromString(VIAJUD.decodificar(r.buf, r.ct), 'text/html');
       if (doc.querySelector('#divdochtml')) {
         url = urlDoConteudoHtml(doc, r.url);
         continue;
@@ -139,7 +139,7 @@
         if (!url) throw new Error('O visualizador não indicou um endereço de documento permitido.');
         continue;
       }
-      const texto = FL.textoDoc(doc);
+      const texto = VIAJUD.textoDoc(doc);
       if (!texto || doc.querySelector('#frmImprimirDocHtml, [id^="widgetlinkdocumento"], #kc-form-login, input[type="password"]')) {
         throw new Error('O eproc retornou a tela do visualizador ou de acesso sem o conteúdo do documento.');
       }
@@ -150,20 +150,20 @@
 
   function linkTodos(doc) {
     const a = [...doc.querySelectorAll('a')].find((x) => /todos os eventos|listar todos|carregar todos|exibir todos/i.test(x.textContent) && /acao=/.test(x.getAttribute('href') || ''));
-    return a ? FL.abs(a.getAttribute('href'), doc.location ? doc.location.href : location.href) : '';
+    return a ? VIAJUD.abs(a.getAttribute('href'), doc.location ? doc.location.href : location.href) : '';
   }
 
   function linkDownloadCompleto(doc, base) {
     for (const el of doc.querySelectorAll('#btnDownloadCompletoRS, [onclick*="selecionar_processos_agendar_arquivo_completo"], a[href*="selecionar_processos_agendar_arquivo_completo"]')) {
       const m = `${el.getAttribute('onclick') || ''} ${el.getAttribute('href') || ''}`.match(/controlador\.php\?acao=selecionar_processos_agendar_arquivo_completo[^'"\s]*/);
-      if (m) return FL.abs(m[0], base);
+      if (m) return VIAJUD.abs(m[0], base);
     }
     return '';
   }
 
   function dadosDoDoc(doc, base) {
     return {
-      numero: (FL.CNJ.exec(doc.title || '') || FL.CNJ.exec(FL.norm(doc.body ? doc.body.textContent : '')) || [''])[0],
+      numero: (VIAJUD.CNJ.exec(doc.title || '') || VIAJUD.CNJ.exec(VIAJUD.norm(doc.body ? doc.body.textContent : '')) || [''])[0],
       eventos: lerEventos(doc, base),
       capa: lerCapa(doc),
       todos: linkTodos(doc),
@@ -173,13 +173,13 @@
 
   // A página do processo é aberta (pelo link do número) num quadro oculto e lida quando a tabela de eventos aparece.
   function conferirNumero(dados, numero) {
-    if (numero && FL.digitos(dados.numero) !== FL.digitos(numero)) {
+    if (numero && VIAJUD.digitos(dados.numero) !== VIAJUD.digitos(numero)) {
       throw new Error('O número na página do eproc diverge do processo solicitado.');
     }
     return dados;
   }
   function processoNoQuadro(url, numero) {
-    return FL.quadro(guardar(url), (d) => tabelaEventos(d) ? conferirNumero(dadosDoDoc(d, d.location.href), numero) : null);
+    return VIAJUD.quadro(guardar(url), (d) => tabelaEventos(d) ? conferirNumero(dadosDoDoc(d, d.location.href), numero) : null);
   }
 
   // Eventos do processo (com a lista completa, quando o eproc mostra só os mais recentes).
@@ -217,13 +217,13 @@
     const somente = Array.isArray(opcoes.somenteIds) ? new Set(opcoes.somenteIds.map(String)) : null;
     const selecionados = somente
       ? eventos.flatMap((e) => e.docs.filter((d) => somente.has(String(d.id))).map((d) => ({ evento: e, doc: d, motivo: 'fora da exportação do tribunal' })))
-      : FL.selecionarDocs(eventos, opcoes.maxDocs || 20);
+      : VIAJUD.selecionarDocs(eventos, opcoes.maxDocs || 20);
     const documentos = [];
     const coletados = new Set();
     let i = 0;
     for (const s of selecionados) {
       i++;
-      FL.progresso(`eproc ${numero}: documento ${i} de ${selecionados.length} (evento ${s.doc.id})…`);
+      VIAJUD.progresso(`eproc ${numero}: documento ${i} de ${selecionados.length} (evento ${s.doc.id})…`);
       try {
         const c = await baixarDoc(s.doc);
         documentos.push({ ...c, ref: `evento ${s.doc.id}`, id: s.doc.id, evento: s.evento.seq, rotulo: s.doc.rotulo, data: s.evento.data || '', motivo: s.motivo });
@@ -231,7 +231,7 @@
       } catch (e) {
         avisos.push(`evento ${s.doc.id}: ${e.message}`);
       }
-      await FL.sleep(opcoes.pausaMs ?? 300);
+      await VIAJUD.sleep(opcoes.pausaMs ?? 300);
     }
     if (selecionados.length && !documentos.length) throw new Error(`Nenhum documento selecionado pôde ser lido. ${avisos.join(' ')}`);
     const { indice: _indice, ...pacote } = pacoteBase(dados, eventos, processo, numero, avisos);
@@ -251,7 +251,7 @@
 
   // Estado da tela "Download Completo": pronto (links das partes), formulário para gerar ou geração em andamento.
   function lerDownloadCompleto(d) {
-    const texto = FL.norm(d.body ? d.body.innerText : '');
+    const texto = VIAJUD.norm(d.body ? d.body.innerText : '');
     const links = [...new Set([...d.querySelectorAll('a[href*="download_completo_download_pronto_enviar"]')].map((a) => a.href))];
     const forcar = d.querySelector('a[href*="forcarNovaGeracao=sim"]');
     if (links.length) {
@@ -274,7 +274,7 @@
   function estadoDownloadCompleto(url) {
     let anterior = '';
     let estavel = 0;
-    return FL.quadro(url, (d) => {
+    return VIAJUD.quadro(url, (d) => {
       const r = lerDownloadCompleto(d);
       const chave = JSON.stringify(r);
       estavel = chave === anterior ? estavel + 1 : 0;
@@ -285,8 +285,8 @@
 
   // Clica em "Gerar Arquivo Completo" num quadro oculto e espera a confirmação do agendamento.
   async function agendarDownloadCompleto(url) {
-    const hospede = FL.frames().find((x) => x.body && x.body.tagName === 'BODY');
-    if (!hospede) throw FL.erroExportacao('Não foi possível preparar o Download Completo em segundo plano.');
+    const hospede = VIAJUD.frames().find((x) => x.body && x.body.tagName === 'BODY');
+    if (!hospede) throw VIAJUD.erroExportacao('Não foi possível preparar o Download Completo em segundo plano.');
     const ifr = hospede.createElement('iframe');
     ifr.style.cssText = 'position:absolute;left:-12000px;top:0;width:1200px;height:900px;border:0;visibility:hidden';
     ifr.setAttribute('aria-hidden', 'true');
@@ -297,11 +297,11 @@
       let clicado = false;
       const fim = Date.now() + 90000;
       while (Date.now() < fim) {
-        await FL.sleep(500);
+        await VIAJUD.sleep(500);
         let d;
         try { d = ifr.contentDocument; } catch (e) { continue; }
         if (!d || d.readyState !== 'complete' || d.location.href === 'about:blank') continue;
-        const texto = FL.norm(d.body ? d.body.innerText : '');
+        const texto = VIAJUD.norm(d.body ? d.body.innerText : '');
         if (/agendad[oa] com sucesso/i.test(texto)) return;
         if (clicado && d.querySelector('a[href*="download_completo_download_pronto_enviar"]')) return;
         if (!clicado && d.querySelector('#btnGerar')) {
@@ -309,7 +309,7 @@
           clicado = true;
         }
       }
-      throw FL.erroExportacao(clicado ? 'O eproc não confirmou o agendamento do Download Completo.' : 'O eproc não mostrou o botão "Gerar Arquivo Completo".');
+      throw VIAJUD.erroExportacao(clicado ? 'O eproc não confirmou o agendamento do Download Completo.' : 'O eproc não mostrou o botão "Gerar Arquivo Completo".');
     } finally {
       ifr.remove();
     }
@@ -318,13 +318,13 @@
   // Abre o processo pelo número, lê os eventos e usa o "Download Completo". Reaproveita o arquivo pronto (72 h)
   // quando ele cobre o último evento e todos os documentos; senão agenda nova geração (o eproc avisa por e-mail).
   async function exportar({ processo, opcoes = {} }) {
-    FL.progresso(`eproc ${processo.numero}: abrindo o processo pelo número…`);
+    VIAJUD.progresso(`eproc ${processo.numero}: abrindo o processo pelo número…`);
     const dados = await processoNoQuadro(processo.url, processo.numero);
     const numero = processo.numero || dados.numero;
     const avisos = [];
     const eventos = await eventosCompletos(dados, numero, avisos);
     const pacote = pacoteBase(dados, eventos, processo, numero, avisos);
-    if (!dados.downloadCompleto) throw FL.erroExportacao('O eproc não mostrou o botão "Download Completo" neste processo.');
+    if (!dados.downloadCompleto) throw VIAJUD.erroExportacao('O eproc não mostrou o botão "Download Completo" neste processo.');
     const url = guardar(dados.downloadCompleto, { exportacao: true });
     const ultimo = Math.max(0, ...eventos.map((e) => quando(e.data)));
     const totalDocs = eventos.reduce((n, e) => n + e.docs.length, 0);
@@ -337,16 +337,16 @@
       if (st.pronto && (pedido ? st.fim !== fimAnterior : atual)) {
         return { pacote, arquivos: st.links.map((u, i) => ({ url: u, nome: `parte ${i + 1}` })) };
       }
-      if (st.falha) throw FL.erroExportacao(`O eproc não concluiu o Download Completo. ${st.falha}`);
+      if (st.falha) throw VIAJUD.erroExportacao(`O eproc não concluiu o Download Completo. ${st.falha}`);
       if (!pedido && (st.formulario || st.pronto)) {
-        FL.progresso(`eproc ${numero}: pedindo o Download Completo do processo…`);
+        VIAJUD.progresso(`eproc ${numero}: pedindo o Download Completo do processo…`);
         fimAnterior = st.pronto ? st.fim : null;
         await agendarDownloadCompleto(st.pronto ? guardar(st.forcar || url, { exportacao: true }) : url);
         pedido = true;
       }
-      if (Date.now() > limite) throw FL.erroExportacao('O Download Completo do eproc não ficou pronto a tempo.');
-      FL.progresso(`eproc ${numero}: aguardando o Download Completo…`);
-      await FL.sleep(opcoes.intervaloExportacaoMs || 15000);
+      if (Date.now() > limite) throw VIAJUD.erroExportacao('O Download Completo do eproc não ficou pronto a tempo.');
+      VIAJUD.progresso(`eproc ${numero}: aguardando o Download Completo…`);
+      await VIAJUD.sleep(opcoes.intervaloExportacaoMs || 15000);
     }
   }
 
@@ -355,18 +355,18 @@
     const mapa = new Map();
     const linhas = new Set();
     for (const a of doc.querySelectorAll('a[href*="acao=processo_selecionar"]')) {
-      const numero = (FL.CNJ.exec(a.textContent) || [])[0];
+      const numero = (VIAJUD.CNJ.exec(a.textContent) || [])[0];
       const tr = a.closest('tr');
       if (!numero || !tr || linhas.has(tr)) continue;
       linhas.add(tr);
       const tabela = tr.closest('table');
-      const ths = tabela ? [...tabela.querySelectorAll('th')].map((th) => FL.norm(th.textContent)) : [];
+      const ths = tabela ? [...tabela.querySelectorAll('th')].map((th) => VIAJUD.norm(th.textContent)) : [];
       const tds = [...tr.querySelectorAll(':scope > td')];
       const alinhados = ths.length ? tds.slice(-ths.length) : tds;
-      const campo = (re) => { const i = ths.findIndex((t) => re.test(t)); return i >= 0 && alinhados[i] ? FL.norm(alinhados[i].textContent) : ''; };
-      if (!mapa.has(numero)) mapa.set(numero, { numero, url: FL.abs(a.getAttribute('href'), base), sistema: SISTEMA, intimacoes: [] });
+      const campo = (re) => { const i = ths.findIndex((t) => re.test(t)); return i >= 0 && alinhados[i] ? VIAJUD.norm(alinhados[i].textContent) : ''; };
+      if (!mapa.has(numero)) mapa.set(numero, { numero, url: VIAJUD.abs(a.getAttribute('href'), base), sistema: SISTEMA, intimacoes: [] });
       const ato = {
-        juizo: (/Ju[ií]zo:\s*(\S+)/.exec(FL.norm(tr.textContent)) || [])[1] || '',
+        juizo: (/Ju[ií]zo:\s*(\S+)/.exec(VIAJUD.norm(tr.textContent)) || [])[1] || '',
         classe: campo(/classe/i),
         assunto: campo(/assunto/i),
         evento: campo(/evento/i),
@@ -392,7 +392,7 @@
       throw new Error(`O ${TRIBUNAL} negou acesso à lista de prazos.`);
     }
     const tituloErro = [...d.querySelectorAll('title, h1, h2, .infraTituloPagina, #divInfraBarraLocalizacao')]
-      .some(el => /^(erro|exceção)(\s*[-–:!]|$)/i.test(FL.norm(el.textContent)));
+      .some(el => /^(erro|exceção)(\s*[-–:!]|$)/i.test(VIAJUD.norm(el.textContent)));
     if (tituloErro || /sess[ãa]o (expirad|encerrad)|(?:link|endere[çc]o|hash|url) (?:inválid|expirad)/i.test(texto)) {
       const erro = new Error('O eproc devolveu uma página de erro ao abrir a consulta de prazos.');
       erro.codigo = 'eproc_reabrir_consulta';
@@ -425,7 +425,7 @@
     }
     const processos = lerLista(d, url.href, situacao);
     if (!processos.length) conferirPaginaLista(d);
-    const texto = FL.norm(d.body?.innerText || d.body?.textContent || '');
+    const texto = VIAJUD.norm(d.body?.innerText || d.body?.textContent || '');
     const total = /\b\d[\d.]*\s*(?:a|até|[-–])\s*\d[\d.]*\s+de\s+([\d.]+)/i.exec(texto) ||
       /([\d.]+)\s+registros?\b/i.exec(texto);
     const quantidade = total ? Number(total[1].replace(/\./g, '')) : null;
@@ -452,9 +452,9 @@
   function linkPendentes(doc) {
     for (const tr of doc.querySelectorAll('tr')) {
       const celulas = [...tr.querySelectorAll(':scope > td, :scope > th')];
-      if (celulas.length < 2 || !ROTULO_PENDENTES.test(FL.norm(celulas[0].textContent))) continue;
+      if (celulas.length < 2 || !ROTULO_PENDENTES.test(VIAJUD.norm(celulas[0].textContent))) continue;
       const a = tr.querySelector('a[href]');
-      if (!a) return /^0$/.test(FL.norm(celulas[celulas.length - 1].textContent)) ? { vazia: true } : { invalido: true };
+      if (!a) return /^0$/.test(VIAJUD.norm(celulas[celulas.length - 1].textContent)) ? { vazia: true } : { invalido: true };
       const u = new URL(a.getAttribute('href'), doc.location.href);
       const acao = u.searchParams.get('acao') || '';
       if (u.origin !== location.origin || !listaIntimacoes(acao) || listaGeral(u)) return { invalido: true };
@@ -476,7 +476,7 @@
         else mapa.set(p.numero, p);
       }
       if (!r.proxima) break;
-      r = await FL.quadro(guardar(r.proxima, { lista: true }), (d) => lerListaPronta(d, acao, situacao));
+      r = await VIAJUD.quadro(guardar(r.proxima, { lista: true }), (d) => lerListaPronta(d, acao, situacao));
     }
     const processos = [...mapa.values()];
     const lidos = processos.reduce((n, p) => n + p.intimacoes.length, 0);
@@ -492,8 +492,8 @@
     let link = linkPendentes(document);
     if (!link?.href) {
       if (!painel) return { aviso: 'Não foi possível abrir o Painel do Advogado para ler as intimações pendentes de ciência.' };
-      FL.progresso('eproc: abrindo o Painel do Advogado…');
-      link = await FL.quadro(guardar(FL.abs(painel.getAttribute('href'), location.href), { lista: true }), (d) => {
+      VIAJUD.progresso('eproc: abrindo o Painel do Advogado…');
+      link = await VIAJUD.quadro(guardar(VIAJUD.abs(painel.getAttribute('href'), location.href), { lista: true }), (d) => {
         if (!linkListaGeral(d)) {
           conferirPaginaLista(d);
           return null;
@@ -503,9 +503,9 @@
     }
     if (link.vazia) return { processos: [] };
     if (!link.href) return { aviso: 'O Painel do Advogado não mostrou a lista de pendentes de citação/intimação. As pendentes não foram atualizadas.' };
-    FL.progresso('eproc: lendo "Processos pendentes de citação/intimação"…');
+    VIAJUD.progresso('eproc: lendo "Processos pendentes de citação/intimação"…');
     let html = '';
-    const r = await FL.quadro(guardar(link.href, { lista: true }), (d) => {
+    const r = await VIAJUD.quadro(guardar(link.href, { lista: true }), (d) => {
       const lida = lerListaPronta(d, link.acao, 'ciencia');
       if (lida) html = (d.documentElement?.outerHTML || '').slice(0, 600000);   // diagnóstico do "Abrir Prazo"
       return lida;
@@ -530,7 +530,7 @@
     const atual = new URL(location.href);
     if (listaGeral(atual)) {
       const limite = Date.now() + 15000;
-      while (!(r = lerListaPronta(document, ACAO_LISTA, situacaoAberta)) && Date.now() < limite) await FL.sleep(250);
+      while (!(r = lerListaPronta(document, ACAO_LISTA, situacaoAberta)) && Date.now() < limite) await VIAJUD.sleep(250);
       if (!r) throw new Error('O eproc não confirmou o conteúdo da lista de prazos. A lista anterior foi preservada.');
     } else {
       let hrefLista = linkListaGeral(document);
@@ -538,32 +538,32 @@
         // O painel pode mostrar "vence hoje" e "urgentes" antes de terminar de montar o atalho geral.
         const limite = Date.now() + 8000;
         while (!hrefLista && Date.now() < limite) {
-          await FL.sleep(200);
+          await VIAJUD.sleep(200);
           hrefLista = linkListaGeral(document);
         }
       }
       if (!hrefLista) {
         const painel = document.querySelector(SEL_PAINEL);
         if (!painel) throw new Error('Painel do Advogado do eproc não encontrado (faça login nesta aba).');
-        FL.progresso('eproc: abrindo o Painel do Advogado…');
-        hrefLista = await FL.quadro(guardar(FL.abs(painel.getAttribute('href'), location.href), { lista: true }), (d) => {
+        VIAJUD.progresso('eproc: abrindo o Painel do Advogado…');
+        hrefLista = await VIAJUD.quadro(guardar(VIAJUD.abs(painel.getAttribute('href'), location.href), { lista: true }), (d) => {
           const geral = linkListaGeral(d);
           if (!geral) conferirPaginaLista(d);
           return geral;
         });
       }
-      FL.progresso('eproc: lendo "Processos com prazo em aberto"…');
-      r = await FL.quadro(guardar(hrefLista, { lista: true }), (d) => lerListaPronta(d, ACAO_LISTA, situacaoAberta));
+      VIAJUD.progresso('eproc: lendo "Processos com prazo em aberto"…');
+      r = await VIAJUD.quadro(guardar(hrefLista, { lista: true }), (d) => lerListaPronta(d, ACAO_LISTA, situacaoAberta));
     }
     const abertos = await lerTodasAsPaginas(r, ACAO_LISTA, situacaoAberta);
-    FL.progresso(`eproc: ${abertos.length} processos com prazo em aberto.`);
+    VIAJUD.progresso(`eproc: ${abertos.length} processos com prazo em aberto.`);
     if (!pendentes) return { processos: abertos, avisos: [] };
     const mapa = new Map(abertos.map((p) => [p.numero, p]));
     for (const p of pendentes.processos || []) {
       if (mapa.has(p.numero)) mapa.get(p.numero).intimacoes.push(...p.intimacoes);
       else mapa.set(p.numero, p);
     }
-    if (pendentes.processos) FL.progresso(`eproc: ${pendentes.processos.length} processos pendentes de citação/intimação.`);
+    if (pendentes.processos) VIAJUD.progresso(`eproc: ${pendentes.processos.length} processos pendentes de citação/intimação.`);
     // Sem as pendentes, a leitura fica incompleta: quem só estava nelas continua na lista do aplicativo.
     return { processos: [...mapa.values()], avisos: pendentes.aviso ? [pendentes.aviso] : [], incompleta: Boolean(pendentes.aviso),
       naoLidas: pendentes.aviso ? ['ciencia'] : [], pendentesUrl: pendentes.url || '', pendentesHtml: pendentes.html || '' };
@@ -574,7 +574,7 @@
     if (!logado()) return { sistema: SISTEMA, logado: false, pagina: 'login' };
     const acao = new URL(location.href).searchParams.get('acao') || '';
     if (tabelaEventos(document)) {
-      const numero = (FL.CNJ.exec(document.title || '') || FL.CNJ.exec(FL.norm(document.body.textContent)) || [''])[0];
+      const numero = (VIAJUD.CNJ.exec(document.title || '') || VIAJUD.CNJ.exec(VIAJUD.norm(document.body.textContent)) || [''])[0];
       return { sistema: SISTEMA, logado: true, pagina: 'processo', numero };
     }
     if (acao === ACAO_LISTA) return { sistema: SISTEMA, logado: true, pagina: 'lista_prazo' };
@@ -583,7 +583,7 @@
   }
 
   async function coletar({ processo, opcoes = {} }) {
-    FL.progresso(`eproc ${processo.numero}: abrindo o processo pelo número…`);
+    VIAJUD.progresso(`eproc ${processo.numero}: abrindo o processo pelo número…`);
     const dados = await processoNoQuadro(processo.url, processo.numero);
     return { pacote: await pacoteDeDados(dados, processo, opcoes) };
   }
@@ -598,20 +598,20 @@
     const inp = [...document.querySelectorAll('input')].find((i) => /n[ºo°]?\s*de\s*processo/i.test(`${i.placeholder || ''} ${i.title || ''} ${i.getAttribute('aria-label') || ''}`));
     if (!inp || !inp.form) throw new Error('Pesquisa rápida do eproc não encontrada nesta página.');
     const form = inp.form;
-    const campos = FL.camposForm(form);
-    campos.set(inp.name, FL.digitos(numero));
-    const acao = guardar(FL.abs(form.getAttribute('action') || location.href, location.href));
+    const campos = VIAJUD.camposForm(form);
+    campos.set(inp.name, VIAJUD.digitos(numero));
+    const acao = guardar(VIAJUD.abs(form.getAttribute('action') || location.href, location.href));
     const r = (form.method || 'get').toLowerCase() === 'post'
-      ? await FL.html(acao, { method: 'POST', body: campos, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
-      : await FL.html(`${acao}${acao.includes('?') ? '&' : '?'}${campos.toString()}`);
+      ? await VIAJUD.html(acao, { method: 'POST', body: campos, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+      : await VIAJUD.html(`${acao}${acao.includes('?') ? '&' : '?'}${campos.toString()}`);
     if (tabelaEventos(r.doc)) return { pacote: await pacoteDeDados(conferirNumero(dadosDoDoc(r.doc, r.url), numero), { numero, intimacoes: [] }, opcoes) };
     const link = [...r.doc.querySelectorAll('a[href*="acao=processo_selecionar"]')].find(a =>
-      FL.digitos((FL.CNJ.exec(a.textContent) || [''])[0]) === FL.digitos(numero));
-    if (link) return coletar({ processo: { numero, url: FL.abs(link.getAttribute('href'), r.url), intimacoes: [] }, opcoes });
+      VIAJUD.digitos((VIAJUD.CNJ.exec(a.textContent) || [''])[0]) === VIAJUD.digitos(numero));
+    if (link) return coletar({ processo: { numero, url: VIAJUD.abs(link.getAttribute('href'), r.url), intimacoes: [] }, opcoes });
     throw new Error('Processo não encontrado pela pesquisa rápida do eproc.');
   }
 
-  FL.registrar({
+  VIAJUD.registrar({
     identificar: async () => identificar(),
     listar,
     coletar,

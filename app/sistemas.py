@@ -290,7 +290,7 @@ def _scripts(sistema):
     """O coletor é o do programa (coletor_projudi.js ou coletor_eproc.js); o tribunal vai na frente, para o
     coletor do eproc saber em que endereço e de que tribunal está."""
     software = SOFTWARE[sistema]
-    contexto = "globalThis.FL_SISTEMA = %s;" % json.dumps(
+    contexto = "globalThis.VIAJUD_SISTEMA = %s;" % json.dumps(
         {"sistema": sistema, "host": HOSTS[sistema], "tribunal": TRIBUNAL[sistema]})
     partes = [contexto] + [(COLETORES / n).read_text(encoding="utf-8")
                            for n in ("ponte.js", "coletor_comum.js", f"coletor_{software}.js")]
@@ -701,13 +701,13 @@ class Navegador:
                 self._fechar(salvar=False)
                 detalhe = (str(e).strip().splitlines() or [e.__class__.__name__])[0][:200]
                 raise ErroInstabilidade(f"O navegador do servidor (Chromium) não abriu: {detalhe}. Reinicie o serviço; se "
-                                        "continuar, rode a atualização do Scijud, que reinstala o navegador.",
+                                        "continuar, rode a atualização do Viajud, que reinstala o navegador.",
                                         repetir=False) from None
 
     def _lancar(self):
         from playwright.sync_api import sync_playwright
         self.pw = sync_playwright().start()
-        exe = os.environ.get("FL_CHROMIUM") or None      # padrão: o Chromium instalado pelo Playwright
+        exe = os.environ.get("VIAJUD_CHROMIUM") or None      # padrão: o Chromium instalado pelo Playwright
         ua = db.cfg_ler("navegador_ua", "")
         if not ua:
             b = self.pw.chromium.launch(headless=True, executable_path=exe)
@@ -1645,7 +1645,7 @@ class Navegador:
             dados = r.get("relacionado") or {}
             bloqueadas = r.get("avisos_guarda", [])
             if any(PROIBIDO_PROJUDI.search(s) for s in bloqueadas):
-                return {"aviso": "O tribunal apresentou uma rota de intimação ou ato. O Scijud não a abriu."}
+                return {"aviso": "O tribunal apresentou uma rota de intimação ou ato. O Viajud não a abriu."}
             return dados
         finally:
             self.guarda_relacionados = False

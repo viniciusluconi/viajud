@@ -5,12 +5,12 @@
 # adaptador sem interface (AssinarProjudi.java) contra ele. O instalar.sh chama este script; ele também
 # pode ser rodado sozinho para refazer só esta etapa:
 #
-#   sudo bash /opt/fl-intimacoes/app/assinador/instalar.sh
+#   sudo bash /opt/viajud/app/assinador/instalar.sh
 set -Eeuo pipefail
 
 JAR_URL="https://portal.tjpr.jus.br/tjpr-assinador/assinadorDesktop-full.jar"
 JAR_SHA="a83b9a4f4f261b2b5307e4d701ea89000e0135964fe957d6e735f0f438bcf943"
-ASSINADOR="${ASSINADOR:-/opt/fl-intimacoes/assinador-tjpr}"
+ASSINADOR="${ASSINADOR:-/opt/viajud/assinador-tjpr}"
 FONTE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/AssinarProjudi.java"
 
 [ "$(id -u)" -eq 0 ] || { echo "Rode como root (sudo)." >&2; exit 1; }

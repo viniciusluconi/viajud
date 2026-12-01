@@ -1,4 +1,4 @@
-/* Scijud — design system shadcn/ui.
+/* Viajud — design system shadcn/ui.
    Preset do shadcn: estilo "nova", base de cor "taupe" (cinza puxado para o marrom), tema "blue", ícones Lucide, fonte
    Inter e raio padrão (código b1You5yzo, gerado com `npx shadcn@latest init`). Os tokens abaixo são os mesmos do
    `src/index.css` desse preset, e as regras dos componentes repetem as classes Tailwind dos componentes do shadcn

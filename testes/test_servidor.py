@@ -1,7 +1,7 @@
 """Teste de ponta a ponta do servidor (sem acessar os tribunais): API, bloqueio, análise com um `claude` falso,
 cálculo, geração do PDF/DOCX, ajuste com nova versão e regra aprendida.
 
-Uso: FL_DADOS=/tmp/fl_teste_srv python3 testes/test_servidor.py
+Uso: VIAJUD_DADOS=/tmp/viajud_teste_srv python3 testes/test_servidor.py
 """
 import os
 import shutil
@@ -11,14 +11,14 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-os.environ.setdefault("FL_DADOS", "/tmp/fl_teste_srv")
-shutil.rmtree(os.environ["FL_DADOS"], ignore_errors=True)
+os.environ.setdefault("VIAJUD_DADOS", "/tmp/viajud_teste_srv")
+shutil.rmtree(os.environ["VIAJUD_DADOS"], ignore_errors=True)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import analise, db, indices, main, pipeline  # noqa: E402
 
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 
 
 def esperar(cliente, pid, finais=("concluido", "sem_peca", "erro", "coletado", "cancelado"), limite=240):
@@ -62,7 +62,7 @@ def main_teste():
         fila = c.get("/api/fila?sistema=projudi").json()
         assert len(fila["itens"]) == 1 and fila["listas"]["projudi"]["total"] == 1
         pid = fila["itens"][0]["id"]
-        pasta = Path(os.environ["FL_DADOS"]) / "trabalho" / "projudi_teste"
+        pasta = Path(os.environ["VIAJUD_DADOS"]) / "trabalho" / "projudi_teste"
         analise.salvar_pacote({"sistema": "projudi", "numero": "0001234-56.2024.8.16.0021", "coletado_em": "agora",
                                "intimacoes": [], "cabecalho": "Capa", "eventos": [{"seq": 40, "data": "10/11/2026",
                                                                                      "descricao": "Ato ordinatório"}],
@@ -87,7 +87,7 @@ def main_teste():
         assert c2.post(f"/api/processos/{pid}/liberar", headers=H).status_code == 400
         pdf = next(a for a in d["arquivos"] if a["tipo"] == "peca_pdf")
         assert c.get("/api/arquivos/" + pdf["caminho"]).content[:4] == b"%PDF"
-        assert c.get("/api/arquivos/../fl.db").status_code == 404
+        assert c.get("/api/arquivos/../viajud.db").status_code == 404
 
         # ajuste com nova versão e regra aprendida
         r = c.post(f"/api/processos/{pid}/ajustar", json={"adendo": "Incluir pedido de SERASAJUD", "salvar_regra": True},

@@ -1,7 +1,7 @@
 """Correções da revisão de 22/11/2026: cancelamento sem processar duas vezes, prazo correndo, lista incompleta,
 resposta malformada da IA, conferência pelo número, configurações inválidas, documentos do Projudi e fila do navegador.
 
-PLAYWRIGHT_BROWSERS_PATH=/opt/fl-intimacoes/ms-playwright ../venv/bin/python testes/test_revisao.py
+PLAYWRIGHT_BROWSERS_PATH=/opt/viajud/ms-playwright ../venv/bin/python testes/test_revisao.py
 """
 import json
 import os
@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 DADOS = TemporaryDirectory()
-os.environ["FL_DADOS"] = DADOS.name
+os.environ["VIAJUD_DADOS"] = DADOS.name
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -22,7 +22,7 @@ from app import analise, db, main, pipeline, sistemas  # noqa: E402
 from app.config import TRABALHO  # noqa: E402
 from app.projudi_protocolo import numero_conferido  # noqa: E402
 
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 NUM = "0001111-22.2026.8.16.0001"
 
 

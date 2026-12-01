@@ -35,7 +35,7 @@ _TRAVA = threading.Lock()
 
 
 def _json(url, timeout=60):
-    req = urllib.request.Request(url, headers={"User-Agent": "Scijud/2.0", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Viajud/2.0", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 

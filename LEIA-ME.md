@@ -1,4 +1,4 @@
-# Scijud (versão servidor)
+# Viajud (versão servidor)
 
 App web do escritório, instalado na VPS. Ele entra sozinho no Projudi e no eproc (TJPR) com CPF, senha e o código 2FA, lê as intimações pendentes, exporta o processo completo pelo próprio sistema do tribunal nos processos que você escolher, analisa com o provedor de IA escolhido pela equipe, calcula o débito quando for o caso e gera a peça em PDF e DOCX com o timbrado, pronta para baixar.
 
@@ -54,25 +54,25 @@ App web do escritório, instalado na VPS. Ele entra sozinho no Projudi e no epro
    ```
    powershell -ExecutionPolicy Bypass -File construir\empacotar_vps.ps1
    ```
-   Sai `saida\Scijud VPS.zip`, com a pasta `fl-intimacoes-web/` (app, web, motor, assinador, testes e os scripts `instalar.sh`, `atualizar.sh` e `backup.sh`). O script grava os `.sh` com fim de linha LF e os caminhos do zip com `/`, como o Linux espera.
+   Sai `saida\Viajud VPS.zip`, com a pasta `viajud-web/` (app, web, motor, assinador, testes e os scripts `instalar.sh`, `atualizar.sh` e `backup.sh`). O script grava os `.sh` com fim de linha LF e os caminhos do zip com `/`, como o Linux espera.
 1. **Envie o arquivo para a VPS.** No PowerShell do seu computador, na pasta onde está o zip:
    ```
-   scp "Scijud VPS.zip" root@IP-DA-VPS:/root/
+   scp "Viajud VPS.zip" root@IP-DA-VPS:/root/
    ```
 2. **Entre na VPS e instale:**
    ```
    ssh root@IP-DA-VPS
    apt-get update && apt-get install -y unzip
-   unzip -o "Scijud VPS.zip" -d /root
-   cd /root/fl-intimacoes-web
+   unzip -o "Viajud VPS.zip" -d /root
+   cd /root/viajud-web
    sudo bash instalar.sh srv123456.hstgr.cloud
    ```
    Troque `srv123456.hstgr.cloud` pelo seu domínio (o DNS precisa apontar para a VPS antes, para o certificado sair). A instalação leva de 5 a 10 minutos e faz tudo sozinha:
    - pacotes do Ubuntu: Python 3, LibreOffice Writer (sem interface), Tesseract com português, Poppler, Java 17 e as fontes Liberation (métricas iguais às da Arial usada nas peças);
-   - usuário de sistema `fl-intimacoes`, código em `/opt/fl-intimacoes/app`, ambiente Python em `/opt/fl-intimacoes/venv` e Chromium do Playwright em `/opt/fl-intimacoes/navegadores`;
-   - Assinador do TJPR baixado do portal e conferido por SHA-256, com o adaptador `AssinarProjudi` compilado (`/opt/fl-intimacoes/assinador-tjpr`);
+   - usuário de sistema `viajud`, código em `/opt/viajud/app`, ambiente Python em `/opt/viajud/venv` e Chromium do Playwright em `/opt/viajud/navegadores`;
+   - Assinador do TJPR baixado do portal e conferido por SHA-256, com o adaptador `AssinarProjudi` compilado (`/opt/viajud/assinador-tjpr`);
    - Claude Code CLI (no perfil do serviço) e Codex CLI (pelo npm). Use `--sem-clis` para pular;
-   - serviço `fl-intimacoes` (systemd, só em `127.0.0.1:8765`, reinicia sozinho em caso de falha e ao religar a VPS);
+   - serviço `viajud` (systemd, só em `127.0.0.1:8765`, reinicia sozinho em caso de falha e ao religar a VPS);
    - HTTPS automático pelo Caddy, com o certificado do Let's Encrypt renovado sozinho. Com `--sem-https`, o Caddy não é instalado e o app fica só em `127.0.0.1:8765`, para usar atrás de outro proxy (Nginx, por exemplo, com `proxy_read_timeout` alto e os cabeçalhos `X-Forwarded-For`/`X-Forwarded-Proto`);
    - 2 GB de swap, se a VPS tiver menos de 7 GB de RAM e nenhum swap; libera as portas 80 e 443 no `ufw`, se ele estiver ativo.
 
@@ -100,7 +100,7 @@ O primeiro login pode pedir CAPTCHA ou a liberação do novo dispositivo, princi
 - **Sessão aberta o máximo possível.** Depois do login, o navegador do servidor fica aberto. Se ficar 10 minutos parado, ele volta ao início no próprio tribunal (menu Início no Projudi, a lista do painel no eproc), o que renova a sessão e confere se ela continua viva. Se a sessão tiver caído, o login é refeito na hora, com senha e código. O cartão do tribunal mostra **Conectado · sessão confirmada** com o horário.
 - **Sessão que cai no meio do trabalho.** Uma leitura (lista ou autos) que encontra a sessão caída refaz o login e é repetida uma vez. Protocolo e renúncia nunca são repetidos sozinhos.
 - **Reinício do serviço.** Os cookies da sessão ficam guardados, criptografados, e voltam quando o navegador reabre (reinício do serviço, ou a reabertura do Chromium a cada 8 horas para liberar memória). Se o tribunal ainda mantiver a sessão, não há novo login.
-- **Atualização automática das intimações.** Em Configurações › Tribunais › **Atualização automática das intimações**, escolha o intervalo (padrão: a cada 30 minutos; 0 desliga) e o horário (padrão: das 06:00 às 22:00; com os dois horários iguais, vale o dia todo). Além disso, o app pede uma leitura quando alguém abre, recarrega, fecha ou volta para o Scijud. Uma lista lida há menos de um minuto não é relida, e a leitura espera o navegador terminar outro trabalho (autos, protocolo). Depois de uma falha do tribunal, o app tenta de novo em 2, 5, 10 e 20 minutos. Com o login parado por recusa, não tenta. A linha de estado da lista mostra quando vem a próxima atualização automática.
+- **Atualização automática das intimações.** Em Configurações › Tribunais › **Atualização automática das intimações**, escolha o intervalo (padrão: a cada 30 minutos; 0 desliga) e o horário (padrão: das 06:00 às 22:00; com os dois horários iguais, vale o dia todo). Além disso, o app pede uma leitura quando alguém abre, recarrega, fecha ou volta para o Viajud. Uma lista lida há menos de um minuto não é relida, e a leitura espera o navegador terminar outro trabalho (autos, protocolo). Depois de uma falha do tribunal, o app tenta de novo em 2, 5, 10 e 20 minutos. Com o login parado por recusa, não tenta. A linha de estado da lista mostra quando vem a próxima atualização automática.
 
 ### Peticionar no eproc
 
@@ -191,9 +191,9 @@ Ao pedir uma peça ou um ajuste, a equipe recebe a redação com os dados dispon
 
 ### Referência visual e revisão de usabilidade
 
-A interface segue o design system do [shadcn/ui](https://ui.shadcn.com/), com o preset gerado pela própria CLI do shadcn: estilo **nova**, cor base **taupe** (o cinza puxado para o marrom do shadcn), tema **blue** (o azul padrão), ícones **Lucide** e fonte **Inter**, raio de 0,625rem (código `b1You5yzo`, gerado com `npx shadcn@latest init`). Como o Scijud não usa React nem Tailwind, os tokens do preset (`--background`, `--primary`, `--muted`, `--border`, `--ring`, `--sidebar-*`…, em OKLCH) e as receitas dos componentes do shadcn (botão, campo, select, checkbox, cartão, badge, tabela, abas, diálogo, menu, alerta, toast, barra lateral, estado vazio) estão escritos em CSS puro em `web/app.css`. O tema claro ou escuro acompanha a preferência do sistema. Além das cores do preset, o app tem `--success` e `--warning` (verde e âmbar da paleta Tailwind) e `--texto-primario` (o azul em texto: no escuro, o blue-400, porque o `--primary` escuro do preset é cor de preenchimento).
+A interface segue o design system do [shadcn/ui](https://ui.shadcn.com/), com o preset gerado pela própria CLI do shadcn: estilo **nova**, cor base **taupe** (o cinza puxado para o marrom do shadcn), tema **blue** (o azul padrão), ícones **Lucide** e fonte **Inter**, raio de 0,625rem (código `b1You5yzo`, gerado com `npx shadcn@latest init`). Como o Viajud não usa React nem Tailwind, os tokens do preset (`--background`, `--primary`, `--muted`, `--border`, `--ring`, `--sidebar-*`…, em OKLCH) e as receitas dos componentes do shadcn (botão, campo, select, checkbox, cartão, badge, tabela, abas, diálogo, menu, alerta, toast, barra lateral, estado vazio) estão escritos em CSS puro em `web/app.css`. O tema claro ou escuro acompanha a preferência do sistema. Além das cores do preset, o app tem `--success` e `--warning` (verde e âmbar da paleta Tailwind) e `--texto-primario` (o azul em texto: no escuro, o blue-400, porque o `--primary` escuro do preset é cor de preenchimento).
 
-| Componente | Aplicação no Scijud |
+| Componente | Aplicação no Viajud |
 | --- | --- |
 | Barra de título | A moldura do aplicativo desktop mostra a página atual e os botões Minimizar, Maximizar/Restaurar e Fechar. O Windows controla o arraste, o Snap, o redimensionamento, o duplo clique para maximizar e o menu da janela (Alt + Espaço). `?moldura=1` no endereço permite visualizar a barra no navegador. |
 | Cabeçalho | Como nos blocos do shadcn: o botão de ícone do painel, um separador e o breadcrumb da página (sem botões Voltar, Avançar, Acima e Atualizar). Os atalhos Alt + setas permitem voltar, avançar e subir um nível. À direita, o menu de perfil leva a **Meu perfil** e à saída. |
@@ -228,19 +228,19 @@ A tela **Cálculos** faz cálculos avulsos e gera o demonstrativo em PDF e DOCX 
 
 ## Manutenção
 
-- **Ver o que está acontecendo:** `journalctl -u fl-intimacoes -f` (HTTPS e acessos: `journalctl -u caddy -f`)
-- **Reiniciar:** `systemctl restart fl-intimacoes`
+- **Ver o que está acontecendo:** `journalctl -u viajud -f` (HTTPS e acessos: `journalctl -u caddy -f`)
+- **Reiniciar:** `systemctl restart viajud`
 - **Atualizar o app:** gere o zip novo (`construir\empacotar_vps.ps1`), envie-o como na instalação e rode:
   ```
-  unzip -o "Scijud VPS.zip" -d /root && cd /root/fl-intimacoes-web
+  unzip -o "Viajud VPS.zip" -d /root && cd /root/viajud-web
   sudo bash atualizar.sh
   ```
   O serviço para, o código e as dependências são trocados e ele volta. O domínio é o da instalação. Os dados são preservados; em `motor/`, as instruções e referências acrescentadas no servidor não são apagadas.
-- **Reparar a instalação** (algum componente sumiu ou o serviço não sobe): `sudo bash /opt/fl-intimacoes/app/instalar.sh`. Só o assinador do TJPR: `sudo bash /opt/fl-intimacoes/app/assinador/instalar.sh`.
-- **Backup:** `sudo bash /opt/fl-intimacoes/app/backup.sh` grava em `/var/backups/scijud/` o banco (cópia consistente, mesmo com o app rodando), a `chave.key`, as peças e a conta do Codex. `--completo` inclui os autos baixados e as sessões dos tribunais. Leve o arquivo para fora da VPS (`scp`). O banco e a chave só servem juntos. Para agendar todo dia às 3h: `echo '0 3 * * * root bash /opt/fl-intimacoes/app/backup.sh >/dev/null' > /etc/cron.d/scijud-backup`.
-- **Onde ficam os dados:** `/var/lib/fl-intimacoes` (banco `fl.db` e `chave.key`, peças em `saida/`, pacotes em `trabalho/`, sessões do navegador em `perfis/`, conta do Codex em `codex/`, Claude Code em `.local/`). Em `trabalho/<processo>/`, `exportacao/` guarda o PDF exportado pelo tribunal e `documentos/` guarda cada documento separado (PDF e texto). Processos grandes podem passar de 80 MB. Os mesmos arquivos servem na versão desktop (`%LOCALAPPDATA%\Scijud`): dá para levar os dados de um para o outro copiando a pasta.
-- **Testes na VPS** (opcional): `sudo bash /opt/fl-intimacoes/app/testes/rodar.sh` roda a bateria com o usuário e os componentes do serviço, numa cópia do código e com dados temporários (o banco do escritório não é tocado). Para só alguns: `... rodar.sh test_calculo test_navegacao`.
-- **Instruções do escritório:** ficam em `/opt/fl-intimacoes/app/motor/instrucoes` (as mesmas do projeto Assistente Jurídico). Para atualizá-las, troque os arquivos e reinicie o serviço. Peças de referência de estilo podem ir em `motor/referencias/`.
+- **Reparar a instalação** (algum componente sumiu ou o serviço não sobe): `sudo bash /opt/viajud/app/instalar.sh`. Só o assinador do TJPR: `sudo bash /opt/viajud/app/assinador/instalar.sh`.
+- **Backup:** `sudo bash /opt/viajud/app/backup.sh` grava em `/var/backups/viajud/` o banco (cópia consistente, mesmo com o app rodando), a `chave.key`, as peças e a conta do Codex. `--completo` inclui os autos baixados e as sessões dos tribunais. Leve o arquivo para fora da VPS (`scp`). O banco e a chave só servem juntos. Para agendar todo dia às 3h: `echo '0 3 * * * root bash /opt/viajud/app/backup.sh >/dev/null' > /etc/cron.d/viajud-backup`.
+- **Onde ficam os dados:** `/var/lib/viajud` (banco `viajud.db` e `chave.key`, peças em `saida/`, pacotes em `trabalho/`, sessões do navegador em `perfis/`, conta do Codex em `codex/`, Claude Code em `.local/`). Em `trabalho/<processo>/`, `exportacao/` guarda o PDF exportado pelo tribunal e `documentos/` guarda cada documento separado (PDF e texto). Processos grandes podem passar de 80 MB. Os mesmos arquivos servem na versão desktop (`%LOCALAPPDATA%\Viajud`): dá para levar os dados de um para o outro copiando a pasta.
+- **Testes na VPS** (opcional): `sudo bash /opt/viajud/app/testes/rodar.sh` roda a bateria com o usuário e os componentes do serviço, numa cópia do código e com dados temporários (o banco do escritório não é tocado). Para só alguns: `... rodar.sh test_calculo test_navegacao`.
+- **Instruções do escritório:** ficam em `/opt/viajud/app/motor/instrucoes` (as mesmas do projeto Assistente Jurídico). Para atualizá-las, troque os arquivos e reinicie o serviço. Peças de referência de estilo podem ir em `motor/referencias/`.
 - **Exportar as regras aprendidas** (tela Aprendizado › Exportar) para levar ao arquivo 07 do projeto.
 
 ## Primeiro uso: o que conferir

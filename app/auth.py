@@ -8,7 +8,7 @@ from fastapi import HTTPException, Request
 
 from . import db
 
-COOKIE = "fl_sessao"
+COOKIE = "viajud_sessao"
 DURACAO_DIAS = 30
 SENHA_MINIMA = 6
 NOME_MAXIMO = 120

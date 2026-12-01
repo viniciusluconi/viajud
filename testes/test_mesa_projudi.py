@@ -9,7 +9,7 @@ O Projudi FALSO daqui faz a mesma coisa: só entrega a Mesa quando o pedido vem
 de dentro do frameset (como acontece ao clicar em Início); pedido de documento
 de primeiro nível recebe a tela de login. Não acessa o tribunal.
 
-Uso: FL_DADOS=/tmp/fl_teste_mesa python3 testes/test_mesa_projudi.py
+Uso: VIAJUD_DADOS=/tmp/viajud_teste_mesa python3 testes/test_mesa_projudi.py
 """
 import os
 import shutil
@@ -21,8 +21,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-os.environ.setdefault("FL_DADOS", "/tmp/fl_teste_mesa")
-shutil.rmtree(os.environ["FL_DADOS"], ignore_errors=True)
+os.environ.setdefault("VIAJUD_DADOS", "/tmp/viajud_teste_mesa")
+shutil.rmtree(os.environ["VIAJUD_DADOS"], ignore_errors=True)
 
 from app import db, sistemas  # noqa: E402
 

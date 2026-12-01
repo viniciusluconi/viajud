@@ -1,5 +1,5 @@
 'use strict';
-/* Scijud — interface web (sem dependências). */
+/* Viajud — interface web (sem dependências). */
 
 // ------------------------------------------------------------------ utilidades
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -78,7 +78,7 @@ const SUBMENUS = {
   configuracoes: () => areasConfig().filter(a => !a.pai),
 };
 const S = {
-  eu: null, pagina: '', sistema: visaoDaMesa(localStorage.getItem('fl_sistema')) ? localStorage.getItem('fl_sistema') : 'projudi', filtro: 'todas',
+  eu: null, pagina: '', sistema: visaoDaMesa(localStorage.getItem('viajud_sistema')) ? localStorage.getItem('viajud_sistema') : 'projudi', filtro: 'todas',
   situacao: 'ciencia', busca: '', ordem: 'prazo', itens: [], itensSistema: '', listas: {}, sel: new Set(), rascunhos: {},
   processo: null, dadosProcesso: null, abaProcesso: '', assinaturaProcesso: '', voltarPara: null, rolagemFila: 0,
   timer: null, calc: null, config: null, abaConfig: 'tribunais', paginaFila: 1, porPagina: 0, carregandoFila: false, erroFila: '',
@@ -103,7 +103,7 @@ async function api(metodo, url, corpo, silencioso = false) {
 }
 
 async function requisicao(metodo, url, corpo) {
-  const op = { method: metodo, headers: { 'X-FL': '1' }, credentials: 'same-origin' };
+  const op = { method: metodo, headers: { 'X-VIAJUD': '1' }, credentials: 'same-origin' };
   if (corpo instanceof FormData) {
     op.body = corpo;
   } else if (corpo !== undefined) {
@@ -366,7 +366,7 @@ function itemMenu(simbolo, rotulo, atributos, { perigo = false, alvo = '' } = {}
 }
 
 function monograma() {
-  return '<span class="monograma" aria-hidden="true">SJ</span>';
+  return '<span class="monograma" aria-hidden="true">VJ</span>';
 }
 
 function menuTopo(id, rotulo, gatilho, conteudo, classe = '') {
@@ -407,7 +407,7 @@ function montarMoldura() {
   barra.innerHTML = `<div class="redimensionar" data-redim="topo"></div>
     <div class="redimensionar canto" data-redim="topo-esquerda"></div><div class="redimensionar canto dir" data-redim="topo-direita"></div>
     <div class="guias" role="presentation"><div class="guia-janela" id="guia-janela"><img src="/static/favicon.svg?v=2.19.0" alt="" width="16" height="16">
-      <span id="titulo-guia">Scijud</span></div></div>
+      <span id="titulo-guia">Viajud</span></div></div>
     <div class="botoes-legenda">${legenda('minimizar', 'Minimizar', 'janela-minimizar')}${legenda('maximizar', 'Maximizar', 'janela-maximizar')}${
       legenda('fechar', 'Fechar', 'janela-fechar', 'fechar')}</div>`;
   barra.hidden = false;
@@ -516,7 +516,7 @@ document.addEventListener('click', (e) => {
     const estreita = PAINEL_SOBREPOSTO.matches;
     const chave = estreita ? 'painel-aberto' : 'painel-recolhido';
     corpo.classList.toggle(chave);
-    if (!estreita) localStorage.setItem('fl_nav_recolhido', corpo.classList.contains(chave) ? '1' : '');
+    if (!estreita) localStorage.setItem('viajud_nav_recolhido', corpo.classList.contains(chave) ? '1' : '');
   }
   // No celular o painel abre por cima do conteúdo e fecha ao escolher um item.
   if (e.target.closest('.painel-nav a')) $('.corpo-janela')?.classList.remove('painel-aberto');
@@ -566,7 +566,7 @@ function atualizarEndereco() {
   const trilha = trilhaEndereco();
   const seta = `<span class="sep-endereco" aria-hidden="true">${icone('seta-pequena')}</span>`;
   $('#icone-endereco').innerHTML = icone(trilha[0].simbolo);
-  lista.innerHTML = `<li>${seta}<a href="#intimacoes">Scijud</a></li>` + trilha.map((s, i) => `<li>${seta}${s.href
+  lista.innerHTML = `<li>${seta}<a href="#intimacoes">Viajud</a></li>` + trilha.map((s, i) => `<li>${seta}${s.href
     ? `<a href="${esc(s.href)}"${i === trilha.length - 1 ? ' aria-current="location"' : ''}>${esc(s.nome)}</a>` : `<span>${esc(s.nome)}</span>`}</li>`).join('');
   const atual = trilha.at(-1);
   const guia = $('#titulo-guia');
@@ -671,7 +671,7 @@ document.addEventListener('keydown', (e) => {
 function rodape() {
   // Barra de status da sessão.
   return `<footer class="rodape barra-status"><div>
-    <span>Scijud${S.versao ? ' ' + esc(S.versao) : ''}</span><span class="espaco"></span><span>Horários de Brasília</span>
+    <span>Viajud${S.versao ? ' ' + esc(S.versao) : ''}</span><span class="espaco"></span><span>Horários de Brasília</span>
   </div></footer>`;
 }
 
@@ -763,10 +763,10 @@ function pedirAtualizacaoAuto(saindo = false) {
   const agora = Date.now();
   if (!saindo && agora - ultimoPedidoAuto < INTERVALO_PEDIDO_MS) return;
   ultimoPedidoAuto = agora;
-  const op = { method: 'POST', credentials: 'same-origin', headers: { 'X-FL': '1', 'Content-Type': 'application/json' },
+  const op = { method: 'POST', credentials: 'same-origin', headers: { 'X-VIAJUD': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ automatico: true }) };
   if (saindo) {
-    // keepalive: o pedido segue mesmo com a página fechando (o sendBeacon não leva o cabeçalho X-FL).
+    // keepalive: o pedido segue mesmo com a página fechando (o sendBeacon não leva o cabeçalho X-VIAJUD).
     try { fetch('/api/fila/atualizar', { ...op, keepalive: true }).catch(() => {}); } catch { /* página já fechada */ }
     return;
   }
@@ -820,14 +820,14 @@ function telaEntrada(modo) {
   S.config = S.calc = null;
   const setup = modo === 'setup';
   const entrada = setup ? 'Primeiro acesso' : 'Acesso da equipe';
-  document.title = entrada + ' · Scijud';
+  document.title = entrada + ' · Viajud';
   $('#app').innerHTML = `<a class="pular" href="#principal">Pular para o conteúdo</a>
     <div class="entrada-layout">
       <div class="entrada-principal">
         <header class="cab-acesso"><span>${icone('lock-outline')}${entrada}</span></header>
         <main class="entrada-centro" id="principal" tabindex="-1">
-          <div class="entrada-identidade" aria-label="Scijud">${monograma()}
-            <strong>Scijud</strong></div>
+          <div class="entrada-identidade" aria-label="Viajud">${monograma()}
+            <strong>Viajud</strong></div>
           <section class="entrada-form" aria-labelledby="titulo-login"><h1 id="titulo-login">${setup ? 'Primeiro acesso' : 'Entrar no sistema'}</h1>
             <p>${setup ? 'Crie a conta de administrador para cadastrar sua equipe.' : 'Use o usuário e a senha que o escritório cadastrou para você.'}</p>
             <form id="form-entrada" class="grade">
@@ -840,7 +840,7 @@ function telaEntrada(modo) {
             </form>
           </section>
         </main>
-        <footer class="versao-entrada">Scijud${S.versao ? ' v' + esc(S.versao) : ''}</footer>
+        <footer class="versao-entrada">Viajud${S.versao ? ' v' + esc(S.versao) : ''}</footer>
       </div>
       <aside class="portais" id="portais-entrada" aria-labelledby="titulo-portais">
         <h2 id="titulo-portais">Portais dos tribunais</h2>
@@ -870,7 +870,7 @@ function telaEntrada(modo) {
 }
 
 function montarCasca() {
-  const recolhido = localStorage.getItem('fl_nav_recolhido') ? ' painel-recolhido' : '';
+  const recolhido = localStorage.getItem('viajud_nav_recolhido') ? ' painel-recolhido' : '';
   $('#app').innerHTML = `${cabecalho()}<div class="corpo-janela${recolhido}">
       <nav class="painel-nav nav" aria-label="Menu principal">${painelNavegacao()}</nav>
       <div class="area-rolagem" id="area-rolagem"><div class="area-trabalho largura">
@@ -941,7 +941,7 @@ function rota() {
     fecharVisualizadores();
     S.pagina = 'processo';
     marcarModulo('intimacoes');
-    document.title = 'Processo · Scijud';
+    document.title = 'Processo · Viajud';
     $('#principal').focus({ preventScroll: true });
     rolagem().scrollTo(0, 0);
     paginaProcesso(id, extra);
@@ -978,7 +978,7 @@ function rota() {
   S.processo = S.dadosProcesso = null;
   const [nome, , abrir] = PAGINAS[S.pagina];
   marcarModulo(S.pagina);
-  document.title = nome + ' · Scijud';
+  document.title = nome + ' · Viajud';
   $('#principal').focus({ preventScroll: true });
   if (!(S.pagina === 'intimacoes' && anterior === 'processo')) rolagem().scrollTo(0, 0);
   abrir();
@@ -1187,7 +1187,7 @@ function itensVisiveis() {
 // O sistema judicial é escolhido na lista suspensa "Intimações" do menu principal.
 function escolherSistema(sistema) {
   S.sistema = sistema;
-  localStorage.setItem('fl_sistema', sistema);
+  localStorage.setItem('viajud_sistema', sistema);
 }
 
 function mudarSistema(sistema) {
@@ -2161,10 +2161,10 @@ function renderProcesso(d) {
   S.dadosProcesso = d;
   if (S.sistema !== d.sistema && S.sistema !== TODAS) {   // a mesa volta no sistema deste processo (ou em "Todas")
     S.sistema = d.sistema;
-    localStorage.setItem('fl_sistema', d.sistema);
+    localStorage.setItem('viajud_sistema', d.sistema);
     S.sel.clear();
   }
-  document.title = `${d.numero} · Scijud`;
+  document.title = `${d.numero} · Viajud`;
   const foco = raiz.contains(document.activeElement) ? document.activeElement : null;
   const selecao = foco?.tagName === 'TEXTAREA' ? [foco.selectionStart, foco.selectionEnd] : null;
   const conteudo = $('#proc-conteudo');
@@ -3008,7 +3008,7 @@ function cartaoAtualizacao(c) {
   const dis = c.admin ? '' : 'disabled';
   return `<div class="cartao" id="cartao-atualizacao"><div class="cab"><h2>Atualização automática das intimações</h2></div>
     <div class="corpo grade">
-      <p class="ajuda">O sistema relê sozinho as listas dos tribunais conectados, de tempos em tempos, e também quando alguém abre, recarrega, fecha ou volta para o Scijud. A sessão de cada tribunal fica aberta e é renovada enquanto o servidor estiver ligado; se cair, o login é refeito na hora. Depois de uma falha do tribunal, tenta de novo em 2, 5, 10 e 20 minutos. Com o login recusado (senha, código ou CAPTCHA), não tenta sozinho, para não bloquear a conta.</p>
+      <p class="ajuda">O sistema relê sozinho as listas dos tribunais conectados, de tempos em tempos, e também quando alguém abre, recarrega, fecha ou volta para o Viajud. A sessão de cada tribunal fica aberta e é renovada enquanto o servidor estiver ligado; se cair, o login é refeito na hora. Depois de uma falha do tribunal, tenta de novo em 2, 5, 10 e 20 minutos. Com o login recusado (senha, código ou CAPTCHA), não tenta sozinho, para não bloquear a conta.</p>
       <div class="grade c3">
         <label class="campo"><span>A cada (minutos)</span><input type="number" min="0" max="240" step="5" data-auto="lista_auto_min" value="${esc(k.lista_auto_min)}" ${dis}><small>De 10 a 240. Use 0 para desligar.</small></label>
         <label class="campo"><span>A partir de</span><input type="time" data-auto="lista_auto_inicio" value="${esc(k.lista_auto_inicio)}" ${dis}></label>

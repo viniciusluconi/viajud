@@ -438,7 +438,7 @@ class Tela:
             codigo = tipo["codigo"]
             chave = tipo.get("chave", codigo)
             if itens.get(chave) != tipo["nome"] or chave.split(":")[0] != codigo:
-                raise ErroPortal("O movimento escolhido não está mais disponível com o mesmo nome. Confira a lista no Scijud.")
+                raise ErroPortal("O movimento escolhido não está mais disponível com o mesmo nome. Confira a lista no Viajud.")
             ordem = int(chave.partition(":")[2] or "1") - 1
             radio = fr.locator(f'input[name=idTipoDocumentoSelecionado][value="{codigo}"]:visible').nth(ordem)
             radio.check(timeout=8000)

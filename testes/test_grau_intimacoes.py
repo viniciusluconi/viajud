@@ -12,9 +12,9 @@ sys.path.insert(0, str(ROOT))
 NUM = '8801234-56.2026.8.16.0001'  # fixture, never sent to a tribunal
 
 def main():
-    with TemporaryDirectory(prefix='scijud-teste-2g-') as data:
-        os.environ['FL_DADOS'] = data
-        os.environ['FL_SEGUNDO_GRAU'] = '1'
+    with TemporaryDirectory(prefix='viajud-teste-2g-') as data:
+        os.environ['VIAJUD_DADOS'] = data
+        os.environ['VIAJUD_SEGUNDO_GRAU'] = '1'
         from app import db, pipeline, sistemas, main as api
         from app.config import ORIGENS_2G, origens_da_mesa
         db.iniciar()
@@ -67,7 +67,7 @@ def main():
     fonte = (ROOT / 'app/coletores/coletor_projudi.js').read_text()
     trecho = fonte.split('  function grauDaLinha(', 1)[1].split('  function lerLinhas(', 1)[0]
     teste = '''const assert = require('node:assert/strict');
-const FL={norm:s=>String(s).trim().replace(/ +/g,' '),textoElemento:e=>e.textContent};
+const VIAJUD={norm:s=>String(s).trim().replace(/ +/g,' '),textoElemento:e=>e.textContent};
 ''' + 'function grauDaLinha(' + trecho + '''
 const row=(a='',c='')=>({getAttribute:()=>a,closest:()=>({caption:{textContent:c}})});
 assert.equal(grauDaLinha(row('2'),{textContent:'Recurso'}),2);
@@ -84,7 +84,7 @@ const base='https://'+HOST+'/projudi/mesaAdvogado.do';
 const location={href:base};
 const PAGINA_RECURSO='/projudi/processo/recursal/recurso.do', NAVEGAR_RECURSO='/projudi/processo/recursal/navegarRecurso.do', EXPORTAR_RECURSO='/projudi/processo/recursal/exportar.do';
 const PAGINA_TAREFAS='/projudi/ajaxUtils.do', PAGINA_LISTA='/projudi/usuario/mesaAdvogado.do', PAGINA_EXPORTAR='/projudi/processo/exportar.do', PAGINAS_PROCESSO=[];
-Object.assign(FL,{CNJ:/[0-9]{7}-[0-9]{2}[.][0-9]{4}[.][0-9][.][0-9]{2}[.][0-9]{4}/,datas:s=>[],abs:(url,b)=>new URL(url,b).href});
+Object.assign(VIAJUD,{CNJ:/[0-9]{7}-[0-9]{2}[.][0-9]{4}[.][0-9][.][0-9]{2}[.][0-9]{4}/,datas:s=>[],abs:(url,b)=>new URL(url,b).href});
 const montar=href=>({querySelectorAll:()=>[{getAttribute:()=>null,closest:()=>null,querySelectorAll:()=>[
 {textContent:'8801234-56.2026.8.16.0001',querySelectorAll:()=>[{getAttribute:()=>href,textContent:'8801234-56.2026.8.16.0001'}]},
 {textContent:'JUNTADA DE CERTIDÃO'},{textContent:''},{textContent:''}]}]});
@@ -114,7 +114,7 @@ assert.ok(guardar(EXPORTAR_RECURSO+'?_tj=abc123',{recurso:true,exportacao:true})
     const heading={textContent:'Recurso '+num};
     const doc={querySelector:s=>s.includes('recursoForm')?{}:s==='#navegarRecursoButton'?nav:null,
       querySelectorAll:s=>s==='h1,h2,h3,h4'?[heading]:[ver,nav,tudo]};
-    Object.assign(FL,{progresso:()=>{},digitos:s=>s.replace(/\D/g,''),erroExportacao:s=>Error(s),html:async s=>{seen.push(s);return {doc,url:s}}});
+    Object.assign(VIAJUD,{progresso:()=>{},digitos:s=>s.replace(/\D/g,''),erroExportacao:s=>Error(s),html:async s=>{seen.push(s);return {doc,url:s}}});
     function numeroNoDoc(){return num;}
     async function arvoreViaQuadro(url,recurso){assert.equal(recurso,true);seen.push(guardar(url,{recurso}));return {cabecalho:'fixture'};}
     function pacoteBase(){return {};}

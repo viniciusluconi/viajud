@@ -154,7 +154,7 @@ def _autorizar(t):
                                     stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True)
             t.processo = proc
         _enviar(proc, {"id": 1, "method": "initialize", "params": {
-            "clientInfo": {"name": "scijud", "title": "Scijud", "version": "1"}}})
+            "clientInfo": {"name": "viajud", "title": "Viajud", "version": "1"}}})
         for linha in proc.stdout:
             msg = json.loads(linha)
             if msg.get("id") == 3 or (msg.get("error") and msg.get("id") in (1, 2)):

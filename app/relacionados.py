@@ -62,7 +62,7 @@ def preparar(processo, pacote, pedido, anterior, provedor, modelo, checar):
         return {"observacao":p["aviso"]}
     numero = p.get("numero") or ""
     if not CNJ.fullmatch(numero) or numero == origem["numero"]:
-        return {"observacao":"O Scijud não confirmou o número dos autos de origem. Nenhum documento adicional foi consultado."}
+        return {"observacao":"O Viajud não confirmou o número dos autos de origem. Nenhum documento adicional foi consultado."}
     if not p.get("indice"):
         return {"observacao":f"Autos de origem {numero}: o índice de documentos não ficou disponível para leitura."}
     checar()

@@ -12,7 +12,7 @@ Cobre:
 - tribunal em manutenção: não digita a senha, não suspende o login e explica que tenta de novo mais tarde;
 - página desconhecida repetida: a espera cresce (10 min, 30 min, 2 h) até parar de tentar sozinho.
 
-Uso: FL_DADOS=/tmp/fl_teste_sessao python3 testes/test_sessao_projudi.py
+Uso: VIAJUD_DADOS=/tmp/viajud_teste_sessao python3 testes/test_sessao_projudi.py
 """
 import base64
 import email.utils
@@ -32,8 +32,8 @@ from urllib.parse import parse_qs, quote, urlparse
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-os.environ.setdefault("FL_DADOS", "/tmp/fl_teste_sessao")
-shutil.rmtree(os.environ["FL_DADOS"], ignore_errors=True)
+os.environ.setdefault("VIAJUD_DADOS", "/tmp/viajud_teste_sessao")
+shutil.rmtree(os.environ["VIAJUD_DADOS"], ignore_errors=True)
 
 from app import cripto, db, sistemas  # noqa: E402
 from app.config import PERFIS  # noqa: E402

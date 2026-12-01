@@ -16,7 +16,7 @@ PORTAL = "https://eproc1g.tjpr.jus.br"
 PAINEL = PORTAL + "/eproc/controlador.php?acao=painel_adv_listar"
 CHAVE = "JBSWY3DPEHPK3PXP"
 SENHA = "  senha de teste  "
-H = {"X-FL": "1"}
+H = {"X-VIAJUD": "1"}
 
 
 def vetores(sistemas):
@@ -35,7 +35,7 @@ def vetores(sistemas):
 
 def main_teste():
     with TemporaryDirectory() as dados:
-        os.environ["FL_DADOS"] = dados
+        os.environ["VIAJUD_DADOS"] = dados
         from app import cripto, db, main, sistemas
         db.iniciar()
         vetores(sistemas)

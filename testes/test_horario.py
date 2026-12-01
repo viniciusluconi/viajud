@@ -20,7 +20,7 @@ DEPOIS = "2026-01-01T03:00:00Z"
 
 def main_teste():
     with TemporaryDirectory() as tmp:
-        os.environ["FL_DADOS"] = tmp
+        os.environ["VIAJUD_DADOS"] = tmp
         from app import analise, cripto, db, gerador, horario, main, pipeline
         db.iniciar()
         local = horario.instante(ANTES).astimezone(horario.BRASIL)
@@ -37,7 +37,7 @@ def main_teste():
         assert salvo["coletado_em"] == local.isoformat()
         assert "31/12/2025 às 23:59:59 (UTC−03:00)" in (Path(tmp)/"exportacao/pacote.md").read_text()
         c = TestClient(main.app)
-        c.post("/api/setup", json=dict(login="teste", nome="Teste", senha="123456"), headers={"X-FL":"1"}).raise_for_status()
+        c.post("/api/setup", json=dict(login="teste", nome="Teste", senha="123456"), headers={"X-VIAJUD":"1"}).raise_for_status()
         for chave in ("projudi_usuario", "projudi_senha"):
             cripto.segredo_gravar(chave, "teste")
         pipeline.gravar_lista("projudi", [{"numero":"0000001-00.2025.8.16.0001",
@@ -56,7 +56,7 @@ def main_teste():
         db.executar("UPDATE processos SET arquivos=? WHERE id=?", (db.json_texto(arquivos), pid))
         consulta = c.get("/api/arquivos/" + caminho)
         assert "31/12/2025 às 23:59:59" in consulta.text and antigo.read_text() == texto_antigo
-        zipado = c.post("/api/zip", json={"ids":[pid]}, headers={"X-FL":"1"})
+        zipado = c.post("/api/zip", json={"ids":[pid]}, headers={"X-VIAJUD":"1"})
         assert zipfile.ZipFile(io.BytesIO(zipado.content)).read(antigo.name) == consulta.content
 
         def servir(route):

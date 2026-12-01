@@ -1,4 +1,4 @@
-"""Servidor web do Scijud (FastAPI). Rode com: uvicorn app.main:app --host 127.0.0.1 --port 8765"""
+"""Servidor web do Viajud (FastAPI). Rode com: uvicorn app.main:app --host 127.0.0.1 --port 8765"""
 import json
 import tempfile
 import secrets
@@ -26,7 +26,7 @@ class RespostaJSON(JSONResponse):
         return super().render(horario.horarios_da_resposta(content))
 
 
-app = FastAPI(default_response_class=RespostaJSON, title="Scijud", version=VERSAO, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(default_response_class=RespostaJSON, title="Viajud", version=VERSAO, docs_url=None, redoc_url=None, openapi_url=None)
 
 PADROES = {
     "provedor_ia": "claude", "codex_modelo": "", "openai_modelo": openai_ia.MODELO_API,
@@ -69,7 +69,7 @@ def _inicio():
 @app.middleware("http")
 async def _seguranca(request: Request, call_next):
     if request.url.path.startswith("/api/") and request.method in ("POST", "PATCH", "PUT", "DELETE"):
-        if request.headers.get("x-fl") != "1":
+        if request.headers.get("x-viajud") != "1":
             return JSONResponse({"detail": "Requisição recusada."}, status_code=403)
     resp = await call_next(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -574,7 +574,7 @@ def baixar_zip(dados: dict, u=Depends(usuario)):
     if not n:
         caminho_zip.unlink(missing_ok=True)
         raise HTTPException(400, "Nenhum arquivo gerado nos processos selecionados.")
-    nome = f"Peças Scijud {horario.hoje():%d-%m-%Y}.zip"
+    nome = f"Peças Viajud {horario.hoje():%d-%m-%Y}.zip"
     return FileResponse(caminho_zip, media_type="application/zip", background=BackgroundTask(caminho_zip.unlink, missing_ok=True),
                         headers={"Content-Disposition": f"attachment; filename=\"pecas.zip\"; filename*=UTF-8''{quote(nome)}"})
 
@@ -658,7 +658,7 @@ def excluir_regra(rid: int, u=Depends(usuario)):
 @app.get("/api/regras/exportar")
 def exportar_regras(u=Depends(usuario)):
     return PlainTextResponse(aprendizado.exportar_markdown(),
-                             headers={"Content-Disposition": "attachment; filename=regras-scijud.md"})
+                             headers={"Content-Disposition": "attachment; filename=regras-viajud.md"})
 
 
 # --------------------------------------------------------------- configurações
