@@ -383,11 +383,18 @@ struct PecaSecoes: View {
         let p = detalhe.processo
         if let peca = p.peca, let api = app.api {
             Section {
-                ArquivoView(titulo: "Peça", nome: peca.nome, endereco: api.urlArquivo(peca.caminho), embutido: true)
-                    .frame(height: 520)
-                    .listRowInsets(EdgeInsets())
-                NavigationLink("Abrir em tela cheia") {
-                    ArquivoView(titulo: peca.rotulo ?? "Peça", nome: peca.nome, endereco: api.urlArquivo(peca.caminho))
+                NavigationLink {
+                    ArquivoView(titulo: "Peça · versão \(p.versao)", nome: peca.nome, endereco: api.urlArquivo(peca.caminho))
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Abrir a peça").font(.headline)
+                            Text(peca.nome).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    } icon: {
+                        Image(systemName: "doc.richtext").font(.title2)
+                    }
+                    .padding(.vertical, 6)
                 }
                 .accessibilityIdentifier("abrirPeca")
             } header: {

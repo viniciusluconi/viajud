@@ -98,7 +98,6 @@ struct ArquivoView: View {
     let titulo: String
     let nome: String
     let endereco: URL
-    var embutido = false
 
     @State private var estado: Estado = .carregando
 
@@ -143,10 +142,10 @@ struct ArquivoView: View {
                 }
             }
         }
-        .navigationTitle(embutido ? "" : titulo)
+        .navigationTitle(titulo)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !embutido, let url = arquivoLocal {
+            if let url = arquivoLocal {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: url) { Label("Compartilhar", systemImage: "square.and.arrow.up") }
                 }

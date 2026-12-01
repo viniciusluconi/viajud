@@ -88,4 +88,4 @@ if __name__ == "__main__":
     semear()
     from app import main  # noqa: E402  (depois de semear: a partida do app lê o banco)
     print(f"Viajud de demonstração em http://127.0.0.1:{a.porta} (dados em {os.environ['VIAJUD_DADOS']})", flush=True)
-    uvicorn.run(main.app, host="127.0.0.1", port=a.porta, log_level="warning")
+    uvicorn.run(main.app, host="127.0.0.1", port=a.porta, log_level="info")

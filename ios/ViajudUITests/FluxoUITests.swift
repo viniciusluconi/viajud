@@ -69,8 +69,12 @@ final class FluxoUITests: XCTestCase {
         app.swipeDown()
 
         app.buttons["Peça"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["visualizadorPDF"].waitForExistence(timeout: 20), "o PDF da peça não abriu")
+        let abrir = app.buttons["abrirPeca"]
+        XCTAssertTrue(abrir.waitForExistence(timeout: 10))
+        abrir.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["visualizadorPDF"].waitForExistence(timeout: 30), "o PDF da peça não abriu")
         foto("05-peca")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
         app.buttons["Intimações"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Despacho - intimar a parte autora para dar andamento"].waitForExistence(timeout: 5))

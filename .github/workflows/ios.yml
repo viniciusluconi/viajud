@@ -2,6 +2,7 @@ name: iOS · testes no simulador
 
 on:
   push:
+    branches: [main]
     paths:
       - "ios/**"
       - "app/**"
