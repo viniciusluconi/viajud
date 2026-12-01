@@ -29,7 +29,10 @@ trap 'rm -rf "$TMP"' EXIT
 # Cópia consistente do SQLite mesmo com o app rodando.
 sqlite3 "$DADOS/viajud.db" ".backup '$TMP/viajud.db'"
 
-ARQ="$DESTINO/viajud-$(date +%Y%m%d-%H%M%S)$([ "$COMPLETO" = 1 ] && echo -completo).tar.gz"
+# Sufixo em variável: com set -e, um $(...) que termina em falso (cópia simples) encerraria o script sem gravar.
+SUFIXO=""
+if [ "$COMPLETO" = 1 ]; then SUFIXO="-completo"; fi
+ARQ="$DESTINO/viajud-$(date +%Y%m%d-%H%M%S)$SUFIXO.tar.gz"
 ITENS=(chave.key saida codex)
 [ "$COMPLETO" = 1 ] && ITENS+=(trabalho perfis diagnostico)
 EXISTENTES=()
