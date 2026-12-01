@@ -1,0 +1,2 @@
+Coloque aqui, se quiser, peças do escritório em texto (.md ou .txt) para servirem de referência de estilo ao Claude.
+Evite incluir dados de clientes que não sejam necessários.

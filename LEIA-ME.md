@@ -1,0 +1,254 @@
+# Scijud (versão servidor)
+
+App web do escritório, instalado na VPS. Ele entra sozinho no Projudi e no eproc (TJPR) com CPF, senha e o código 2FA, lê as intimações pendentes, exporta o processo completo pelo próprio sistema do tribunal nos processos que você escolher, analisa com o provedor de IA escolhido pela equipe, calcula o débito quando for o caso e gera a peça em PDF e DOCX com o timbrado, pronta para baixar.
+
+- **Fila por sistema:** no menu **Intimações**, escolha Projudi (Mesa do Advogado › Intimações, nas situações Aguardando ciência e Aguardando cumprimento) e eproc (Painel do Advogado › Citações/Intimações, nas situações Pendentes de citação/intimação e Com prazo em aberto), com os mesmos dados da lista de cada sistema. A lista do aplicativo reproduz a do tribunal: o que está visível no Projudi ou no eproc aparece aqui, e o processo sai da lista quando sai do tribunal (na próxima atualização). A intimação que já tem protocolo no tribunal pelo app (petição protocolada no Projudi ou no eproc, ou prazo renunciado no Projudi) sai da lista na hora, sem esperar a atualização; o histórico continua na página do processo. Não há arquivamento interno.
+- **Manual:** você seleciona um, vários ou todos os processos e manda "Gerar peças" ou "Só baixar os autos". Não há agendamento.
+- **Página do processo:** cada processo abre numa página própria, com abas (Análise, Peça, Intimações e Autos) e a peça em PDF visível ao lado do ajuste.
+- **Bloqueio:** quando alguém começa a trabalhar num processo, ele fica com essa pessoa até ela liberar. Os outros usuários veem quem está com ele e não conseguem alterá-lo.
+- **Cálculo próprio:** correção pelo IPCA-15 (IBGE), juros pela Selic até 29/08/2024 (Tema 1.368/STJ) e pela taxa legal desde 30/08/2024 (Lei 14.905/2024; Res. CMN 5.171/2024). Os índices são baixados e atualizados sozinhos (Banco Central e IBGE).
+- **Aprendizado:** as regras são redigidas pela IA. Na tela Aprendizado, escreva em **Texto da nova regra** o que deseja, com as suas palavras, e use **Gerar nova regra**: o provedor de IA em uso interpreta o pedido, confere com as instruções do escritório e com as regras ativas, redige o texto completo e detalhado (uma regra por assunto) e escolhe o escopo, criando um novo se nenhum servir. Só o texto redigido pela IA é cadastrado; se ele superar uma regra ativa, a antiga é desativada (continua na lista, riscada). O mesmo vale na página do processo: em **Ajustar a peça**, a opção "Usar também nas próximas peças" faz a IA redigir a regra a partir do ajuste depois da nova versão, e **Gerar nova regra** transforma a regra sugerida pela análise. O escopo não é escolhido à mão. A geração é uma consulta à IA e pode levar alguns minutos.
+
+## Segurança e regras de coleta
+
+- O processo é aberto sempre pelo link do número. O índice de movimentos e documentos é lido pelo "Navegar" (Projudi) e pela página do processo (eproc).
+- **Coleta do processo completo (padrão).** O app usa a exportação do próprio sistema e recebe todos os documentos e movimentações de uma vez:
+  - **Projudi:** **Exportar Processo ▼ › Tudo**. O Projudi gera o PDF numa tarefa assíncrona, e o servidor baixa o arquivo do serviço de exportação do TJPR. A tarefa sai da lista de tarefas do advogado depois do download.
+  - **eproc:** **Download Completo**. O eproc agenda a geração e avisa por e-mail o endereço cadastrado no eproc. O arquivo fica disponível por 72 horas e é reaproveitado enquanto cobrir o último evento e todos os documentos, sem gerar de novo nem enviar outro e-mail.
+  - **Separação:** o PDF é separado por documento pelo rodapé que o tribunal imprime em cada página, o que mantém a citação "mov. 12.3" e "evento 5, DESPADEC1". Documentos que a exportação não trouxer são lidos um a um.
+  - **Falha:** se a exportação falhar, a coleta volta sozinha à leitura documento a documento e registra o aviso no processo.
+- **O que vai para a IA.** Todos os documentos ficam no servidor, em `documentos/`. Seguem na íntegra os prioritários:
+  - tudo desde o penúltimo ato decisório;
+  - o resultado mais recente de cada pesquisa (SISBAJUD, RENAJUD, INFOJUD, PREVJUD etc.);
+  - inicial, título e cálculo da inicial;
+  - sentença ou acórdão;
+  - termo do acordo homologado;
+  - defesa da parte contrária;
+  - cálculo mais recente;
+  - documentos citados nos atos.
+
+  Os demais aparecem no pacote com o caminho do texto. O Claude pode abri-los.
+- **Documentos escaneados (OCR).** Páginas com imagem e sem texto além do carimbo do tribunal são lidas pelo tesseract, em português:
+  - entram ARs, procurações e pesquisas em imagem (INFOJUD, RENAJUD, SIEL, COPEL etc.);
+  - o texto entra no arquivo do documento, identificado como "obtido por OCR", e pode ter erros de leitura;
+  - os documentos mais recentes são lidos primeiro, até o limite de páginas por coleta;
+  - leva cerca de 1 segundo por página, com 3 páginas em paralelo;
+  - quando um documento lido por OCR vai na íntegra, a imagem também segue para o Codex e a OpenAI, para conferir marcas e carimbos.
+- Durante a coleta, a guarda do navegador bloqueia ações de ciência e de protocolo. Na exportação, só passam os endereços de exportação e download de cada sistema. O botão **Assinar e protocolar no Projudi** fica no alto da página do processo e na barra de ações dos processos selecionados na lista.
+- CAPTCHA nunca é resolvido automaticamente. Se o sistema pedir CAPTCHA ou a liberação do dispositivo, o login para e você conclui em Configurações › **Ver a tela do tribunal**. Depois disso o login volta a ser automático.
+- Se um login for recusado (senha, código, conta bloqueada, CAPTCHA ou liberação do dispositivo), o app para e não tenta de novo sozinho, nem depois de reiniciar o serviço, para não bloquear a conta. O cartão do tribunal em Configurações mostra **Login parado: precisa de atenção** com o motivo. Corrija os dados e use **Testar login**, ou conclua o acesso em **Ver a tela do tribunal**: a partir daí o login volta a ser automático. O app nunca reenvia a senha mais de duas vezes no mesmo login.
+- O código do autenticador recusado uma vez é repetido com o código seguinte antes de ser tratado como recusa. Se o relógio do servidor estiver adiantado ou atrasado em relação ao tribunal, o código é gerado pelo relógio do tribunal (o cartão do tribunal avisa a diferença).
+- Falhas passageiras (tribunal fora do ar ou em manutenção, lentidão, rede) não suspendem o login. Com o tribunal em manutenção, o app não digita a senha. Uma tela diferente da esperada faz o app recomeçar do zero, numa tela limpa e depois num navegador novo. Se a tela desconhecida se repetir, ele espera 10 minutos, depois 30 minutos, depois 2 horas, e então para de tentar sozinho.
+- Senhas, chaves TOTP e o token do Claude ficam criptografados no servidor. Acesso só por HTTPS e com login.
+
+## Requisitos
+
+- VPS Linux (Ubuntu 22.04/24.04 ou Debian 12), com 4 GB de RAM ou mais (8 GB recomendados) e acesso root por SSH.
+- Um domínio apontando para o IP da VPS. Serve o nome que a Hostinger dá à VPS (algo como `srv123456.hstgr.cloud`, no painel da VPS). Sem domínio também funciona, pelo IP, com um alerta de certificado no navegador.
+- Portas 80 e 443 liberadas (no firewall da Hostinger, se estiver ativo).
+- Um acesso para análise por IA. As opções são Codex com uma conta ChatGPT habilitada, OpenAI API com chave de projeto e Claude por assinatura ou API Anthropic.
+
+## Instalação (uma vez)
+
+0. **Gere o pacote** (no computador com o código-fonte, Windows):
+   ```
+   powershell -ExecutionPolicy Bypass -File construir\empacotar_vps.ps1
+   ```
+   Sai `saida\Scijud VPS.zip`, com a pasta `fl-intimacoes-web/` (app, web, motor, assinador, testes e os scripts `instalar.sh`, `atualizar.sh` e `backup.sh`). O script grava os `.sh` com fim de linha LF e os caminhos do zip com `/`, como o Linux espera.
+1. **Envie o arquivo para a VPS.** No PowerShell do seu computador, na pasta onde está o zip:
+   ```
+   scp "Scijud VPS.zip" root@IP-DA-VPS:/root/
+   ```
+2. **Entre na VPS e instale:**
+   ```
+   ssh root@IP-DA-VPS
+   apt-get update && apt-get install -y unzip
+   unzip -o "Scijud VPS.zip" -d /root
+   cd /root/fl-intimacoes-web
+   sudo bash instalar.sh srv123456.hstgr.cloud
+   ```
+   Troque `srv123456.hstgr.cloud` pelo seu domínio (o DNS precisa apontar para a VPS antes, para o certificado sair). A instalação leva de 5 a 10 minutos e faz tudo sozinha:
+   - pacotes do Ubuntu: Python 3, LibreOffice Writer (sem interface), Tesseract com português, Poppler, Java 17 e as fontes Liberation (métricas iguais às da Arial usada nas peças);
+   - usuário de sistema `fl-intimacoes`, código em `/opt/fl-intimacoes/app`, ambiente Python em `/opt/fl-intimacoes/venv` e Chromium do Playwright em `/opt/fl-intimacoes/navegadores`;
+   - Assinador do TJPR baixado do portal e conferido por SHA-256, com o adaptador `AssinarProjudi` compilado (`/opt/fl-intimacoes/assinador-tjpr`);
+   - Claude Code CLI (no perfil do serviço) e Codex CLI (pelo npm). Use `--sem-clis` para pular;
+   - serviço `fl-intimacoes` (systemd, só em `127.0.0.1:8765`, reinicia sozinho em caso de falha e ao religar a VPS);
+   - HTTPS automático pelo Caddy, com o certificado do Let's Encrypt renovado sozinho. Com `--sem-https`, o Caddy não é instalado e o app fica só em `127.0.0.1:8765`, para usar atrás de outro proxy (Nginx, por exemplo, com `proxy_read_timeout` alto e os cabeçalhos `X-Forwarded-For`/`X-Forwarded-Proto`);
+   - 2 GB de swap, se a VPS tiver menos de 7 GB de RAM e nenhum swap; libera as portas 80 e 443 no `ufw`, se ele estiver ativo.
+
+   Sem domínio: `sudo bash instalar.sh 203.0.113.10` (ou só `sudo bash instalar.sh`, que usa o IP público). O HTTPS usa um certificado próprio e o navegador mostra um alerta, que é preciso aceitar uma vez.
+3. **Abra o endereço** mostrado no fim (ex.: `https://srv123456.hstgr.cloud`) e crie o primeiro usuário. Ele é o administrador e cadastra os demais em **Configurações › Equipe › Novo usuário** (senha com no mínimo 6 caracteres).
+
+O instalador pode ser rodado de novo quantas vezes for preciso: confere o que já está instalado e nunca apaga os dados. Para trocar o domínio, rode `sudo bash instalar.sh novo.dominio.com.br`.
+
+## Configuração
+
+### Projudi e eproc (Configurações)
+
+Para cada sistema, informe **CPF**, **senha** e a **chave do autenticador (2FA)**. Depois clique em **Testar login**. No Projudi, a opção "Trazer também as intimações enviadas à sociedade de advogados" fica no mesmo quadro. O endereço de login só precisa ser mudado em casos raros (fica em "Endereço de login diferente do padrão").
+
+A chave TOTP é o segredo que o aplicativo autenticador usa para gerar os códigos de 6 dígitos. Com ela, o servidor gera o código sozinho. Como obter:
+
+- Ao ativar (ou reativar) a autenticação em dois fatores no Projudi ou no eproc, o sistema mostra um QR code e, em geral, a opção de ver a chave em texto ("não consegue ler o código?"). Copie esse texto e cole no campo. Também serve o endereço completo `otpauth://...` lido do QR code.
+- Cadastre a mesma chave no celular. Os dois passam a gerar os mesmos códigos.
+- Se o 2FA já está ativo e você não tem a chave em texto, recadastre o autenticador no próprio sistema para obtê-la. Aplicativos como 2FAS e Aegis também mostram a chave das contas já cadastradas.
+
+O primeiro login pode pedir CAPTCHA ou a liberação do novo dispositivo, principalmente no eproc. Nesse caso, use **Ver a tela do tribunal**: a imagem é a tela do Chromium do servidor; clique nela para clicar na página, digite pela caixa de texto e use os botões Enter/Tab. Para o código 2FA, o botão "Mostrar o código 2FA do momento" (só para administradores) exibe o código atual.
+
+### Sessão e atualização automática
+
+- **Sessão aberta o máximo possível.** Depois do login, o navegador do servidor fica aberto. Se ficar 10 minutos parado, ele volta ao início no próprio tribunal (menu Início no Projudi, a lista do painel no eproc), o que renova a sessão e confere se ela continua viva. Se a sessão tiver caído, o login é refeito na hora, com senha e código. O cartão do tribunal mostra **Conectado · sessão confirmada** com o horário.
+- **Sessão que cai no meio do trabalho.** Uma leitura (lista ou autos) que encontra a sessão caída refaz o login e é repetida uma vez. Protocolo e renúncia nunca são repetidos sozinhos.
+- **Reinício do serviço.** Os cookies da sessão ficam guardados, criptografados, e voltam quando o navegador reabre (reinício do serviço, ou a reabertura do Chromium a cada 8 horas para liberar memória). Se o tribunal ainda mantiver a sessão, não há novo login.
+- **Atualização automática das intimações.** Em Configurações › Tribunais › **Atualização automática das intimações**, escolha o intervalo (padrão: a cada 30 minutos; 0 desliga) e o horário (padrão: das 06:00 às 22:00; com os dois horários iguais, vale o dia todo). Além disso, o app pede uma leitura quando alguém abre, recarrega, fecha ou volta para o Scijud. Uma lista lida há menos de um minuto não é relida, e a leitura espera o navegador terminar outro trabalho (autos, protocolo). Depois de uma falha do tribunal, o app tenta de novo em 2, 5, 10 e 20 minutos. Com o login parado por recusa, não tenta. A linha de estado da lista mostra quando vem a próxima atualização automática.
+
+### Peticionar no eproc
+
+Em **Intimações › eproc**, use **Protocolar** na linha de uma peça pronta, **Protocolar no eproc** no alto da página do processo ou a seleção em lote. Confira a versão da peça, escolha o evento e marque apenas os prazos que deseja encerrar. Você pode deixar todos desmarcados quando o evento admitir. Se a intimação ainda estiver **pendente de citação/intimação** (sem ciência), a conferência avisa, e ao peticionar o sistema primeiro usa **Abrir Prazo** na lista de pendentes do eproc, marcando só aquele processo. Depois confere no eproc que o processo passou para **com prazo em aberto** e então protocola a petição. A abertura dá início ao prazo. Se o eproc responder que não há prazo apto para abertura (intimações pelo DJEN, cujo prazo abre sozinho depois da publicação), a petição é protocolada mesmo assim, sem abrir o prazo (o ato antes do início do prazo é tempestivo, CPC, art. 218, § 4º); o prazo só é encerrado se o eproc o mostrar no formulário. Se a página do eproc não tiver o **Abrir Prazo**, nada é protocolado. A ciência e a passagem para prazo em aberto não mudam a peça gerada.
+
+Abra o PDF para revisá-lo, acrescente os comprovantes e confira o tipo e o sigilo de cada documento. **Peticionar no eproc** autoriza o envio pela sessão do advogado. O eproc identifica o ato pelo login e aceita os PDFs sem assinatura prévia ou certificado digital.
+
+Se um PDF já estiver na seleção do eproc, o aplicativo confere seu conteúdo e reaproveita o arquivo quando ele corresponde ao envio. Se a seleção contiver uma versão anterior da peça, confira as versões indicadas e marque **Substituir o PDF** para autorizar a troca ao peticionar.
+
+O aplicativo registra o número do evento nos autos. Se o tribunal perder a conexão depois do envio final, o processo fica em **Conferir protocolo**. Abra os autos e registre o número do evento da petição ou confirme que a movimentação não ocorreu.
+
+### Certificado e protocolo no Projudi
+
+Em **Configurações › Projudi › Certificado digital do Projudi**, o administrador envia o arquivo A1 `.pfx` e informa a senha. O certificado fica disponível para a equipe. O servidor guarda o arquivo e a senha criptografados. Para renovar o certificado, selecione o novo arquivo e use **Substituir certificado**.
+
+Abra o processo na fila do Projudi e confira a versão da petição, o demonstrativo de cálculo, quando houver, e o **Tipo de documento** sugerido. Clique em **Assinar e protocolar no Projudi**. O aplicativo assina os PDFs com o Assinador TJPR para advogados. Quando a peça abrange duas intimações, confirma a ciência, volta aos autos e usa o botão **Cumprir prazo**. Confere o processo, a parte intimada e a data de postagem de cada linha antes de selecionar as duas e enviar os documentos em um único movimento. O número retornado pelo tribunal aparece na página do processo e na fila com o selo **Intimação cumprida**. O histórico preserva o recibo quando chega outra intimação no mesmo processo.
+
+Para protocolar em lote, selecione os processos na lista do Projudi e clique em **Assinar e protocolar** na barra de seleção. Confira os PDFs e o tipo de documento de cada processo. Ao lado do tipo fica **Pedido de urgência?**, como no Projudi (envolve pedido de tutela, liminar, arrestos etc.). A caixa vem sempre desmarcada: marque-a só na petição que deve seguir como urgente. O aplicativo marca o mesmo campo no formulário do tribunal antes de **Concluir movimento** e não conclui o envio se não o encontrar. A página do processo indica o protocolo enviado com pedido de urgência. Uma única confirmação coloca as peças aptas na fila. A tela informa o motivo de cada exclusão, e o recibo de cada envio aparece na respectiva linha.
+
+**Renunciar prazo** fica disponível após a análise de uma intimação do Projudi, com ou sem peça, quando a análise não depende de decisão do cliente. A Mesa mostra uma linha por intimação. Quando **Protocolar** estiver em destaque, encontre a renúncia em **Mais ações**. Na página do processo, a ação fica no cabeçalho ou em **Mais ações**. Com várias intimações, use **Renunciar este prazo** na aba **Intimações**.
+
+Confira o número do processo, o ato, a postagem e o destinatário. **Confirmar renúncia deste prazo** autoriza abrir a intimação e encerrar o prazo dela no Projudi. Se outras intimações do processo ainda aguardam ciência, a confirmação avisa que o Projudi pode dar ciência delas também. O aplicativo abre **Ver Intimação**, confere o ato, aciona **Renunciar Prazo** e registra o protocolo. Quando o quadro de pendências mostra linhas iguais, como três alvarás expedidos no mesmo dia, o aplicativo abre cada linha até encontrar o ato escolhido. A renúncia é feita uma intimação por vez, e o protocolo aparece na linha da intimação e no histórico do processo.
+
+Após a renúncia, a intimação sai da lista do aplicativo na hora (e o Projudi também a tira da lista dele); o processo sai inteiro quando todos os prazos dele foram renunciados. As demais continuam com a mesma análise, e a peça gerada fica disponível para consulta. Para protocolar a peça pelos prazos restantes, atualize a lista e gere uma nova versão baixando os autos.
+
+Se aparecer **Conferir renúncia**, consulte o movimento no Projudi. A aba **Intimações** da página do processo permite registrar o número do protocolo (basta digitá-lo) ou indicar que o tribunal não registrou a renúncia antes de uma nova tentativa.
+
+Se a conexão cair após **Concluir movimento**, abra o processo no Projudi e confira se o movimento foi registrado. A aba **Intimações** da página do processo permite registrar o número do protocolo ou liberar outra tentativa após verificar que o movimento não ocorreu.
+
+Se o app chegou a abrir a intimação (ciência) e o protocolo ou a renúncia falharam depois, o processo ganha o aviso **Prazo correndo**: no Projudi ele aparece em **Aguardando cumprimento**, entra no filtro **A conferir** e o app pede confirmação antes de liberá-lo.
+
+Os scripts de instalação e atualização instalam o adaptador Java e verificam o SHA-256 da distribuição do TJPR. [Assinador para advogados na página de softwares do Projudi](https://projudi.tjpr.jus.br/projudi/softwaresRequeridos.jsp).
+
+### Inteligência artificial
+
+Em **Configurações › Inteligência artificial**, o administrador conecta os provedores da equipe. O indicador **Em uso** mostra quem recebe os documentos das próximas análises. O provedor inicial é o Claude.
+
+- **Codex CLI**. Clique em **Gerar código de dispositivo** e depois em **Abrir página da OpenAI**. Entre na conta do ChatGPT e informe o código mostrado no aplicativo. A aba mostra **Conta conectada** ao concluir. Se a conta exigir, habilite o login por código de dispositivo nas configurações de segurança do ChatGPT ou peça a liberação ao administrador do workspace. Deixe o modelo em branco para usar o padrão da conta. [Autenticação do Codex](https://developers.openai.com/codex/auth/).
+- **OpenAI API**. Cole a chave do projeto, confira o modelo e clique em **Salvar conexão**. A API cobra o uso no projeto associado à chave. Você pode substituir ou remover a chave nessa mesma aba. [Chaves da OpenAI](https://platform.openai.com/api-keys).
+- **Claude**. Para usar a assinatura, rode `claude setup-token` no computador, entre na conta e cole o token. Para usar a API Anthropic, selecione essa forma de acesso e cole a chave. Escolha o modelo e clique em **Salvar configuração**.
+
+Em qualquer aba, **Testar conexão** faz uma chamada curta ao provedor. Clique em **Usar nas análises** para aplicar sua escolha à equipe. O Codex CLI guarda a sessão no perfil privado do serviço. A OpenAI API guarda a chave criptografada no banco do aplicativo.
+
+### Geração e cálculo
+
+Ficam à vista: demonstrativo de cálculo, pesquisa na internet, índice padrão, correção monetária e leitura dos escaneados. As demais opções estão em **Opções avançadas**:
+
+- **Tempo máximo de cada análise**. O padrão é 25 minutos.
+- **Pesquisa na internet durante a análise**. Ative para permitir pesquisa em fontes oficiais durante as análises.
+- **Como baixar os autos:** "Processo completo, gerado pelo tribunal" (padrão) ou "Documento a documento".
+- **Documentos enviados por inteiro à IA:** limita quantos documentos seguem na íntegra para a IA (até 40). Na leitura documento a documento, é o número de documentos baixados (tudo a partir do último ato decisório, até 4 atos decisórios anteriores e as peças-chave: inicial, sentença, acordo, cálculos, defesa).
+- **Limite de texto enviado por inteiro à IA:** padrão 200.000 caracteres. Os documentos que passarem do limite ficam em arquivo, listados no pacote.
+- **OCR:** "Ler documentos escaneados" (ligado por padrão) e "Páginas escaneadas lidas por processo" (padrão 300). A instalação e a atualização instalam o `tesseract-ocr` com o idioma português.
+- **Análises ao mesmo tempo:** padrão 2. Vale depois de reiniciar o serviço. Os números dessas opções são conferidos ao salvar.
+- **Demonstrativo de cálculo:** no fim da peça e em arquivo próprio (padrão), só no fim da peça ou só em arquivo próprio.
+
+### Equipe e Meu perfil
+
+O menu **Configurações** reúne só as configurações do escritório: Projudi, eproc, Inteligência artificial, Geração e cálculo e, para o administrador, **Equipe**. Os dados de cada pessoa ficam em **Meu perfil**, no menu com o nome dela, à direita do cabeçalho.
+
+- **Meu perfil** (todos): nome, usuário de acesso e senha. Para trocar a senha, informe a atual e a nova (mínimo de 6 caracteres); o botão com o olho mostra o que foi digitado. Ao trocar a senha, as sessões abertas em outros aparelhos são encerradas. **Sair dos outros aparelhos** faz o mesmo sem trocar a senha (útil quando alguém entrou num computador e não clicou em Sair).
+- **Equipe** (administrador): lista compacta com nome, usuário, função, situação e último acesso. **Novo usuário** e **Editar** abrem a mesma janela (nome, usuário e função); a senha inicial só é pedida no cadastro. **Mais ações** oferece **Redefinir senha** (a pessoa sai dos aparelhos conectados e entra com a senha nova), **Desativar acesso** / **Reativar acesso** e **Excluir**.
+- **Desativar × excluir:** desativar bloqueia a entrada na hora, encerra as sessões e devolve à equipe os processos reservados, mas mantém o nome nas peças, protocolos e renúncias já registrados; o acesso pode ser reativado. **Excluir** só aparece para quem ainda não tem peça, protocolo ou renúncia registrados (por exemplo, um cadastro feito por engano).
+- O administrador não pode desativar, excluir ou tirar a função de administrador da própria conta; na linha dele, a Equipe leva a Meu perfil. Assim, sempre resta um administrador ativo.
+
+## Uso diário
+
+Clique no número do processo (ou em qualquer ponto da linha) para abrir a **página do processo**. Com Ctrl (ou o botão do meio do mouse), ela abre em outra aba do navegador. **Voltar às intimações** devolve à lista na mesma posição, com a pesquisa e os filtros mantidos.
+
+Na lista, cada linha começa pelo cadeado, seguido do próximo passo em destaque (**Gerar peça**, **Protocolar**, **Renunciar prazo**, **Conferir**, **Ver peça** ou **Cancelar**) e do menu **Mais ações** com o restante: gerar de novo, só baixar os autos, baixar arquivos, copiar a mensagem para o cliente. O cadeado aberto indica processo livre: um clique o reserva para você. Fechado, o processo está com você, e um clique o libera para a equipe. O mesmo cadeado fica no alto da página do processo. Percorra as opções com as setas e use Esc para fechar. A coluna **Responsável** mostra com quem está o processo. As situações sem nenhum processo ficam ocultas nos filtros. No celular, a pesquisa e os filtros ficam sempre visíveis; depois de marcar processos, use **Ações em lote** na parte inferior da tela.
+
+1. **Intimações**: a lista é atualizada sozinha (ver "Sessão e atualização automática"). Para ler agora, use **Atualizar lista** (escolha Projudi ou eproc no menu Intimações).
+   No Projudi, como na Mesa do Advogado, a **Situação** acima da pesquisa separa as intimações **Aguardando ciência** (ainda não abertas) das **Aguardando cumprimento** (já abertas no Projudi, por alguém do escritório ou pelo próprio sistema, com o prazo correndo). Cada opção mostra quantos processos tem. Na situação Aguardando cumprimento, a coluna **Ciência até** dá lugar ao período do prazo. Um processo com intimações nas duas situações aparece nas duas. Quando a intimação é aberta, ela passa de uma situação à outra sem virar "Nova intimação": a peça já gerada continua valendo. A IA recebe a situação de cada intimação e, nas já abertas, conta o prazo pelas datas do Projudi.
+2. Selecione os processos (ou todos os da página pelo cabeçalho) e clique em **Gerar peças**. Se quiser só os documentos, use **Só baixar os autos**. Ele entrega o resumo dos autos, os documentos separados (.zip) e, na exportação, o **Processo completo (.pdf)** gerado pelo tribunal.
+3. Abra o processo. No alto ficam o número (com botão de copiar), as partes, a situação, os prazos e o próximo passo (por exemplo, **Assinar e protocolar no Projudi** ou **Protocolar no eproc**, que abre a conferência dos documentos). As abas:
+   - **Análise:** providência, prazo estimado (sempre confirme no sistema), ficha do processo, cálculo, documentos a anexar, riscos, observações e a mensagem para o cliente (com botão de copiar).
+   - **Peça:** a peça em PDF dentro da própria página, aberta em 100% (o tamanho real da folha) sobre fundo branco. A barra acima da peça passa as páginas e muda o zoom pelos botões − e +, pela lista de tamanhos (que inclui **Ajustar à largura**) ou com Ctrl + roda do mouse; Ctrl + 0 volta a 100%. O texto da peça pode ser selecionado e copiado. No celular, um botão abre o PDF. Ao lado ficam os arquivos para abrir ou baixar, **Ajustar a peça**, a orientação para a IA, a regra sugerida e as versões.
+   - **Intimações:** as intimações do processo, os protocolos e as renúncias, com as conferências pendentes.
+   - **Autos:** os documentos baixados do tribunal (os lidos por inteiro pela IA e os demais), que abrem com um clique.
+4. **Orientação para a IA:** escreva antes de gerar, se quiser direcionar a peça (ex.: "pedir RENAJUD"). Prevalece sobre as instruções padrão e vale para todas as gerações do processo.
+5. **Ajustar a peça:** descreva a mudança e clique em "Gerar nova versão". As versões ficam guardadas.
+6. Terminou? O cadeado fechado devolve o processo para a equipe. Com o protocolo concluído (ou o prazo renunciado), a intimação sai da lista na hora. O processo também sai sozinho quando a intimação sai do tribunal, na próxima atualização.
+7. **Baixar arquivos** (com vários selecionados) baixa um zip com as peças.
+
+O Claude e o ChatGPT leem as instruções do escritório e, antes de redigir, releem a orientação, as regras aplicáveis e o texto-base do modelo na mesma chamada. Manifestações de rotina vão direto ao pedido. Em recursos e impugnações, cada fundamento da decisão ou da parte contrária recebe resposta com base nos autos.
+
+Ao pedir uma peça ou um ajuste, a equipe recebe a redação com os dados disponíveis. Um documento a complementar ou uma decisão do cliente para o protocolo aparece na análise. **Sem peça** se aplica à triagem de atos de mera ciência, já atendidos ou sem medida cabível e à dispensa expressa pela equipe.
+
+### Referência visual e revisão de usabilidade
+
+A interface segue o design system do [shadcn/ui](https://ui.shadcn.com/), com o preset gerado pela própria CLI do shadcn: estilo **nova**, cor base **taupe** (o cinza puxado para o marrom do shadcn), tema **blue** (o azul padrão), ícones **Lucide** e fonte **Inter**, raio de 0,625rem (código `b1You5yzo`, gerado com `npx shadcn@latest init`). Como o Scijud não usa React nem Tailwind, os tokens do preset (`--background`, `--primary`, `--muted`, `--border`, `--ring`, `--sidebar-*`…, em OKLCH) e as receitas dos componentes do shadcn (botão, campo, select, checkbox, cartão, badge, tabela, abas, diálogo, menu, alerta, toast, barra lateral, estado vazio) estão escritos em CSS puro em `web/app.css`. O tema claro ou escuro acompanha a preferência do sistema. Além das cores do preset, o app tem `--success` e `--warning` (verde e âmbar da paleta Tailwind) e `--texto-primario` (o azul em texto: no escuro, o blue-400, porque o `--primary` escuro do preset é cor de preenchimento).
+
+| Componente | Aplicação no Scijud |
+| --- | --- |
+| Barra de título | A moldura do aplicativo desktop mostra a página atual e os botões Minimizar, Maximizar/Restaurar e Fechar. O Windows controla o arraste, o Snap, o redimensionamento, o duplo clique para maximizar e o menu da janela (Alt + Espaço). `?moldura=1` no endereço permite visualizar a barra no navegador. |
+| Cabeçalho | Como nos blocos do shadcn: o botão de ícone do painel, um separador e o breadcrumb da página (sem botões Voltar, Avançar, Acima e Atualizar). Os atalhos Alt + setas permitem voltar, avançar e subir um nível. À direita, o menu de perfil leva a **Meu perfil** e à saída. |
+| Barra lateral | A Sidebar do shadcn: fundo `--sidebar`, itens de 32 px com o ícone Lucide, o item atual em `--sidebar-accent` e os submenus recuados com a linha à esquerda. O módulo ativo se expande e os grupos abertos são lembrados. Até 1100 px, a barra recolhe aos ícones (48 px) e abre por cima do conteúdo. No celular, fica fechada até que o menu seja acionado. |
+| Conteúdo e barra de status | O conteúdo tem rolagem própria. Os títulos de página usam 24 px, peso 600 e espaçamento justo. A barra inferior mostra a versão e o fuso. |
+| Acesso | Cartão centralizado com o monograma azul, com a lista de portais do Projudi e do eproc ao lado (no estilo da barra lateral). No celular, a lista fica abaixo do formulário. |
+| Controles | Botões nas variantes do shadcn: primário (azul), contorno, secundário, fantasma, destrutivo e de ícone, com 32 px de altura (28 px no tamanho pequeno). Campos com borda `--input`, rótulo em cima e anel de foco de 3 px. Checkbox e rádio de 16 px. As abas são a TabsList em pílula, com a aba ativa em fundo claro. Os filtros de situação são toggles com contorno. |
+| Superfícies | Cartões de raio 14 px com contorno sutil, menus em `--popover` com sombra média, diálogos centralizados com o fundo desfocado e o rodapé em `--muted`. Os alertas têm o ícone Lucide na cor do tipo, e os avisos temporários aparecem no canto inferior direito, como o Sonner. |
+| Listas e filtros | A tabela do shadcn: cabeçalho de 40 px, linhas com divisor e destaque ao passar o ponteiro, seleção em `--muted` e badges de situação. Na tabela, o texto que excede a coluna fica disponível ao passar o ponteiro e na página do processo. No celular, os registros viram cartões. |
+| Tipografia e ícones | Inter (variável, licença OFL) em 14 px no corpo, 12 px nas legendas e 24 px nos títulos de página. Os ícones são do [Lucide](https://lucide.dev/), o conjunto do shadcn (licença ISC), num sprite em `web/icones.svg`; a fonte e os ícones são servidos pelo próprio aplicativo. |
+| Página do processo | Cabeçalho com número, partes, situação, prazos e o próximo passo; abas Análise, Peça, Intimações e Autos. Em telas largas, o conteúdo ocupa duas colunas e a peça em PDF fica ao lado do ajuste; abaixo de 980 px, uma coluna. |
+| Visualizador da peça | Barra de ferramentas sobre a área `--muted` onde ficam as folhas, com contorno e sombra leve. A peça abre em 100% (tamanho real); o zoom vai de 50% a 300% e mantém no lugar a linha do alto. As páginas são desenhadas pelo [PDF.js](https://mozilla.github.io/pdf.js/) (Mozilla, licença Apache 2.0), que acompanha o aplicativo em `web/pdfjs/` e só é carregado quando a peça aparece. |
+| Movimento e carregamento | As transições duram 150 ms nos controles e 100 ms nos menus e diálogos. A barra fina no topo acompanha as solicitações iniciadas pela pessoa, e o ícone girando (o Spinner do shadcn) marca operações em andamento. As consultas periódicas à fila e ao estado do Codex são silenciosas. Os indicadores ficam estáticos quando a preferência por movimento reduzido está ativa. |
+
+Os menus funcionam por clique, toque e teclado. As setas percorrem as opções, Esc fecha e devolve o foco ao acionador. As janelas de cadastro (como **Novo usuário**) mostram o erro dentro da própria janela, sem perder o que foi digitado. No celular, o perfil continua na barra de endereço, e a lista reúne as datas, a situação e as ações de cada processo em um cartão.
+
+Na mesa, **Peça pronta** identifica as peças concluídas que aguardam a próxima providência. **A conferir** inclui protocolos e renúncias com resultado pendente de conferência. Petições e renúncias confirmadas saem da mesa; o protocolo fica no histórico da página do processo. O eproc permite peticionar e manter prazos em aberto. Na prévia do envio, confira o total de PDFs e de prazos marcados em cada processo. A pesquisa na mesa aceita palavras com ou sem acento.
+
+## Cálculo judicial
+
+- **Legal (padrão):** juros de mora pela Selic até 29/08/2024, sem correção monetária cumulada no mesmo período (a Selic já a engloba, Tema 1.368/STJ); a partir de 30/08/2024, correção pelo índice + juros pela taxa legal. Antes de 11/01/2003, juros de 0,5% ao mês (CC/1916).
+- **Título judicial:** juros fixos da sentença (ex.: 1% ao mês) até 29/08/2024 e taxa legal depois.
+- **Contratual:** juros convencionados em todo o período. **Somente correção:** sem juros.
+- Juros simples, sem capitalização, pro rata die. Correção pro rata die (ou mês a mês, se configurado).
+- Pagamentos: imputação primeiro nos juros e depois no capital (art. 354 do CC).
+- Multa e honorários de 10% (art. 523, § 1º, do CPC) quando marcados.
+- **Taxa legal:** usa a série oficial do Banco Central (SGS 29543). Se o mês ainda não foi divulgado, aplica a fórmula da Res. CMN 5.171/2024, com o mesmo resultado.
+- **IPCA-15 × IPCA:** o art. 389, parágrafo único, do Código Civil fala em IPCA. O IPCA-15 é o padrão do escritório, mas dá para escolher IPCA (ou INPC) no cálculo e em Configurações. O demonstrativo cita o art. 389 só quando o índice for o IPCA.
+- O IPCA-15 de cada mês sai por volta do dia 25. Antes disso, o cálculo vai até o último índice publicado, e o demonstrativo informa isso.
+
+A tela **Cálculos** faz cálculos avulsos e gera o demonstrativo em PDF e DOCX com o timbrado.
+
+## Manutenção
+
+- **Ver o que está acontecendo:** `journalctl -u fl-intimacoes -f` (HTTPS e acessos: `journalctl -u caddy -f`)
+- **Reiniciar:** `systemctl restart fl-intimacoes`
+- **Atualizar o app:** gere o zip novo (`construir\empacotar_vps.ps1`), envie-o como na instalação e rode:
+  ```
+  unzip -o "Scijud VPS.zip" -d /root && cd /root/fl-intimacoes-web
+  sudo bash atualizar.sh
+  ```
+  O serviço para, o código e as dependências são trocados e ele volta. O domínio é o da instalação. Os dados são preservados; em `motor/`, as instruções e referências acrescentadas no servidor não são apagadas.
+- **Reparar a instalação** (algum componente sumiu ou o serviço não sobe): `sudo bash /opt/fl-intimacoes/app/instalar.sh`. Só o assinador do TJPR: `sudo bash /opt/fl-intimacoes/app/assinador/instalar.sh`.
+- **Backup:** `sudo bash /opt/fl-intimacoes/app/backup.sh` grava em `/var/backups/scijud/` o banco (cópia consistente, mesmo com o app rodando), a `chave.key`, as peças e a conta do Codex. `--completo` inclui os autos baixados e as sessões dos tribunais. Leve o arquivo para fora da VPS (`scp`). O banco e a chave só servem juntos. Para agendar todo dia às 3h: `echo '0 3 * * * root bash /opt/fl-intimacoes/app/backup.sh >/dev/null' > /etc/cron.d/scijud-backup`.
+- **Onde ficam os dados:** `/var/lib/fl-intimacoes` (banco `fl.db` e `chave.key`, peças em `saida/`, pacotes em `trabalho/`, sessões do navegador em `perfis/`, conta do Codex em `codex/`, Claude Code em `.local/`). Em `trabalho/<processo>/`, `exportacao/` guarda o PDF exportado pelo tribunal e `documentos/` guarda cada documento separado (PDF e texto). Processos grandes podem passar de 80 MB. Os mesmos arquivos servem na versão desktop (`%LOCALAPPDATA%\Scijud`): dá para levar os dados de um para o outro copiando a pasta.
+- **Testes na VPS** (opcional): `sudo bash /opt/fl-intimacoes/app/testes/rodar.sh` roda a bateria com o usuário e os componentes do serviço, numa cópia do código e com dados temporários (o banco do escritório não é tocado). Para só alguns: `... rodar.sh test_calculo test_navegacao`.
+- **Instruções do escritório:** ficam em `/opt/fl-intimacoes/app/motor/instrucoes` (as mesmas do projeto Assistente Jurídico). Para atualizá-las, troque os arquivos e reinicie o serviço. Peças de referência de estilo podem ir em `motor/referencias/`.
+- **Exportar as regras aprendidas** (tela Aprendizado › Exportar) para levar ao arquivo 07 do projeto.
+
+## Primeiro uso: o que conferir
+
+O login automático e a leitura das listas foram testados com uma cópia do fluxo (login + 2FA). Nos sistemas reais, as telas podem ter diferenças. No primeiro uso:
+
+1. Clique em **Testar login** em cada sistema e confira a captura ("Última tela registrada").
+2. Atualize a lista e compare com a lista do sistema no seu navegador.
+3. Gere uma peça de um processo conhecido e confira o resultado.
+
+Se algo não bater, anote a mensagem e a captura de tela: elas mostram exatamente onde ajustar.

@@ -1,0 +1,23 @@
+# Dados de execução (banco, chave de criptografia, perfis do navegador, saídas)
+dados/
+*.db
+*.db-journal
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# Segredos e certificados
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+
+# Sistema
+.DS_Store
+Thumbs.db
