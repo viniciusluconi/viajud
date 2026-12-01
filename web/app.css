@@ -107,7 +107,7 @@
 
   /* Medidas da janela: cabeçalho h-12, controles h-8 (estilo nova), barra lateral de 16rem (3rem recolhida). */
   --altura-titulo: 0px;
-  --altura-endereco: 49px;
+  --altura-cabecalho: 49px;
   --altura-status: 26px;
   --altura-controle: 32px;
   --largura-nav: 16rem;
@@ -239,33 +239,18 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 .redimensionar.canto.dir { left: auto; right: 0; cursor: nesw-resize; }
 .janela-maximizada .redimensionar { display: none; }
 
-/* ------------------------------------------------------- cabeçalho (header h-12 com o breadcrumb, como nos blocos do shadcn) */
+/* ------------------------------------------------------- cabeçalho (header h-12, como nos blocos do shadcn) */
 .cabecalho-app { position: relative; z-index: 10; flex: none; background: var(--background); border-bottom: 1px solid var(--border); }
 .com-moldura .cabecalho-app { border-top: 1px solid var(--border); }
-.barra-endereco { display: flex; align-items: center; gap: 8px; height: calc(var(--altura-endereco) - 1px); padding: 0 12px 0 8px; }
-.botoes-navegacao { position: relative; display: flex; align-items: center; gap: 2px; padding-right: 9px; }
-.botoes-navegacao::after { content: ""; position: absolute; right: 0; top: 50%; width: 1px; height: 16px; background: var(--border);
-  transform: translateY(-50%); }
+.barra-cabecalho { display: flex; align-items: center; gap: 8px; height: calc(var(--altura-cabecalho) - 1px); padding: 0 12px 0 8px; }
+.botoes-navegacao { position: relative; display: flex; align-items: center; gap: 2px; }
 .btn-barra { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-lg);
   background: transparent; color: var(--foreground); transition: background-color var(--tempo), color var(--tempo), box-shadow var(--tempo); }
 .btn-barra:hover { background: var(--fantasma-hover); }
 .btn-barra:active { transform: translateY(1px); }
 .btn-barra:focus-visible { outline: none; border-color: var(--ring); box-shadow: var(--anel); }
 .btn-barra:disabled { background: transparent; opacity: .5; pointer-events: none; }
-.endereco { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px; overflow: hidden;
-  color: var(--muted-foreground); font-size: 14px; }
-.icone-endereco { display: flex; flex: none; color: var(--muted-foreground); }
-.endereco ol { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; overflow: hidden; }
-.endereco li { display: flex; flex: none; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
-.endereco li:last-child { flex: 0 1 auto; }
-.endereco li > a, .endereco li > span:not(.sep-endereco) { overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; text-decoration: none;
-  transition: color var(--tempo); }
-.endereco li:last-child > :is(a, span:not(.sep-endereco)) { color: var(--foreground); }
-.endereco li > a:hover { color: var(--foreground); text-decoration: none; }
-.endereco li > a:focus-visible { outline-offset: 1px; border-radius: 4px; }
-.sep-endereco { display: flex; color: var(--muted-foreground); }
-.sep-endereco .icone-mdi { font-size: 14px; }
-.usuario { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.usuario { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
 
 /* Menus suspensos (DropdownMenu). */
 .menu-topo { position: relative; }
@@ -347,6 +332,9 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 .secao-titulo { color: var(--foreground); }
 .secao-titulo::before { content: "›"; display: inline-block; padding-inline: .35em; color: var(--muted-foreground); font-weight: 400; }
 .titulo-pagina h1:has(.secao-titulo) { color: var(--muted-foreground); }
+.titulo-pagina .migalha { color: var(--muted-foreground); text-decoration: none; transition: color var(--tempo); }
+.titulo-pagina .migalha:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.titulo-pagina .migalha:focus-visible { outline-offset: 2px; border-radius: 4px; }
 .rodape.barra-status { flex: none; height: var(--altura-status); background: var(--background); border-top: 1px solid var(--border); color: var(--muted-foreground);
   font-size: 12px; line-height: 16px; }
 .barra-status > div { display: flex; align-items: center; gap: 16px; height: 100%; padding: 0 14px; }
@@ -760,7 +748,7 @@ ul.lista li + li { margin-top: 2px; }
 .peca-visual { min-width: 0; }
 /* Visualizador da peça (visualizador.js): barra de ferramentas sobre a área bg-muted onde ficam as páginas. */
 .visualizador { display: flex; flex-direction: column;
-  height: calc(100dvh - var(--altura-titulo) - var(--altura-endereco) - var(--altura-status) - 60px); min-height: 520px;
+  height: calc(100dvh - var(--altura-titulo) - var(--altura-cabecalho) - var(--altura-status) - 60px); min-height: 520px;
   overflow: hidden; background: var(--card); border: 0; border-radius: var(--radius-xl); box-shadow: var(--contorno); }
 .vis-barra { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding: 6px 8px;
   border-bottom: 1px solid var(--border); }
@@ -1160,7 +1148,6 @@ dialog[open]::backdrop { animation: aparecer .1s ease-out both; }
   .avisos { left: 12px; right: 12px; bottom: calc(var(--altura-status) + 8px); width: auto; }
 }
 @media (max-width: 400px) {
-  .endereco li:not(:last-child), .endereco li:last-child .sep-endereco { display: none; }
   .barra-status span:last-child { display: none; }
 }
 @media (max-width: 360px) { .titulo-mesa h1 { font-size: 20px; } }

@@ -62,9 +62,12 @@ def conferir_cabecalho(pag):
         expect(sub_intimacoes.locator(f'[data-sub="eproc_{tribunal.lower()}"]')).to_contain_text(tribunal)
     expect(pag.get_by_role("tab")).to_have_count(0)
     expect(pag.locator("#secao-mesa")).to_have_text("TJPR (Projudi)")
-    # Barra de endereço: o caminho da página atual.
-    expect(pag.locator("#trilha-endereco li")).to_have_text(["Viajud", "Intimações", "TJPR", "Projudi"])
-    # Sem os botões Voltar, Avançar, Acima e Atualizar: na barra, só o botão do painel.
+    # O caminho da página fica no título (o cabeçalho não tem mais barra de endereço).
+    expect(pag.locator(".cabecalho-app .endereco, #trilha-endereco")).to_have_count(0)
+    caminho = pag.locator(".titulo-pagina h1 > a.migalha")
+    expect(caminho).to_have_text("Intimações")
+    expect(caminho).to_have_attribute("href", "#intimacoes")
+    # No cabeçalho, só o botão do painel e o menu do usuário.
     expect(pag.locator(".botoes-navegacao button")).to_have_count(1)
     expect(pag.locator('.cabecalho-app [data-nav]:not([data-nav=painel])')).to_have_count(0)
     equipe = pag.locator("#submenu-configuracoes").get_by_role("link", name="Equipe", exact=True)
@@ -185,6 +188,9 @@ def main_teste():
         expect(pag.get_by_role("region", name="eproc")).to_be_visible()
         expect(pag.get_by_role("region", name="Projudi")).to_be_hidden()
         expect(pag.locator("#secao-config")).to_have_text("Tribunais › TJPR (Eproc)")
+        expect(pag.locator("#secao-config a.migalha")).to_have_text("Tribunais")
+        expect(pag.locator("#secao-config a.migalha")).to_have_attribute("href", "#configuracoes/tribunais")
+        expect(pag.locator(".titulo-pagina h1 > a.migalha")).to_have_attribute("href", "#configuracoes")
         expect(pag.get_by_role("link", name="Voltar aos tribunais")).to_be_visible()
         pag.get_by_role("region", name="eproc").get_by_text("Endereço de login diferente do padrão").click()
         campo = pag.locator('[data-cfg="eproc_url_login"]')
@@ -194,6 +200,7 @@ def main_teste():
         expect(pag.get_by_role("region", name="Equipe")).to_be_visible()
         expect(pag.get_by_role("region", name="eproc")).to_be_hidden()
         expect(pag.locator("#secao-config")).to_have_text("Equipe")
+        expect(pag.locator("#secao-config a.migalha")).to_have_count(0)
         expect(equipe).to_have_attribute("aria-current", "page")
         assert pag.evaluate("location.hash") == "#configuracoes/equipe"
         pag.go_back()

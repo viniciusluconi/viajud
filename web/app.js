@@ -466,7 +466,7 @@ window.semMoldura = () => {
 };
 
 // Painel de navegação à esquerda, com as seções de Intimações e Configurações em árvore. Acima do conteúdo,
-// a barra de endereço oferece Voltar, Avançar, Acima e Atualizar.
+// o cabeçalho traz o botão do painel e o menu do usuário; o caminho da página fica no título de cada tela.
 // Só fica expandido o grupo da página ativa: ao ir para outro item, o anterior recolhe (marcarModulo/marcarSubmenus).
 const PAINEL_SOBREPOSTO = window.matchMedia('(max-width: 1100px)');      // o mesmo limite de app.css
 
@@ -560,32 +560,24 @@ function trilhaEndereco() {
   return trilha;
 }
 
-function atualizarEndereco() {
-  const lista = $('#trilha-endereco');
-  if (!lista) return;
-  const trilha = trilhaEndereco();
-  const seta = `<span class="sep-endereco" aria-hidden="true">${icone('seta-pequena')}</span>`;
-  $('#icone-endereco').innerHTML = icone(trilha[0].simbolo);
-  lista.innerHTML = `<li>${seta}<a href="#intimacoes">Viajud</a></li>` + trilha.map((s, i) => `<li>${seta}${s.href
-    ? `<a href="${esc(s.href)}"${i === trilha.length - 1 ? ' aria-current="location"' : ''}>${esc(s.nome)}</a>` : `<span>${esc(s.nome)}</span>`}</li>`).join('');
-  const atual = trilha.at(-1);
+function atualizarTituloGuia() {
+  const atual = trilhaEndereco().at(-1);
   const guia = $('#titulo-guia');
   if (guia) guia.textContent = atual.nome;
 }
-let esperaEndereco = 0;
-const agendarEndereco = () => { cancelAnimationFrame(esperaEndereco); esperaEndereco = requestAnimationFrame(atualizarEndereco); };
-window.addEventListener('hashchange', agendarEndereco);
+let esperaTituloGuia = 0;
+const agendarTituloGuia = () => { cancelAnimationFrame(esperaTituloGuia); esperaTituloGuia = requestAnimationFrame(atualizarTituloGuia); };
+window.addEventListener('hashchange', agendarTituloGuia);
 
-// A área que rola: só o conteúdo, como numa janela do Windows (a barra de endereço e o painel ficam parados).
+// A área que rola: só o conteúdo, como numa janela do Windows (o cabeçalho e o painel ficam parados).
 const rolagem = () => $('#area-rolagem') || document.scrollingElement;
 
 function cabecalho() {
   const navegar = (acao, rotulo, simbolo) =>
     `<button type="button" class="btn-barra" data-nav="${acao}" aria-label="${rotulo}" title="${rotulo}">${icone(simbolo)}</button>`;
   return `<a class="pular" href="#principal">Pular para o conteúdo</a>
-    <header class="cabecalho-app"><div class="barra-endereco">
+    <header class="cabecalho-app"><div class="barra-cabecalho">
       <div class="botoes-navegacao">${navegar('painel', 'Mostrar ou ocultar o painel de navegação', 'menu')}</div>
-      <nav class="endereco" aria-label="Local atual"><span class="icone-endereco" id="icone-endereco"></span><ol id="trilha-endereco"></ol></nav>
       <div class="usuario">${menuPerfil()}</div>
     </div></header>`;
 }
@@ -678,6 +670,9 @@ function rodape() {
 function tituloPagina(titulo, descricao = '', acao = '') {
   return `<div class="titulo-pagina"><div><h1>${titulo}</h1>${descricao ? `<p>${descricao}</p>` : ''}</div>${acao}</div>`;
 }
+
+// Trecho clicável do caminho no título da página; o último trecho (a tela aberta) fica como texto.
+const migalha = (nome, href) => `<a class="migalha" href="${esc(href)}">${esc(nome)}</a>`;
 
 // O painel pode ser compartilhado por abas que consultam fontes diferentes (a fila).
 function abas(id, rotulo, opcoes, ativa, painelComum = '') {
@@ -877,9 +872,9 @@ function montarCasca() {
         <main class="principal" id="principal" tabindex="-1"></main></div></div>
     </div>${rodape()}`;
   ligarAtalhoConteudo();
-  // O caminho da barra de endereço acompanha a página (o número do processo só chega depois de carregar).
-  new MutationObserver(agendarEndereco).observe($('#principal'), { childList: true, subtree: true });
-  agendarEndereco();
+  // O título da janela acompanha a página (o número do processo só chega depois de carregar).
+  new MutationObserver(agendarTituloGuia).observe($('#principal'), { childList: true, subtree: true });
+  agendarTituloGuia();
   // No cabeçalho (e não no botão), para continuar valendo quando o menu do usuário é redesenhado.
   $('.cabecalho-app').addEventListener('click', async (e) => {
     if (!e.target.closest('#sair')) return;
@@ -1207,7 +1202,7 @@ function recarregarMesa() {
 }
 
 function paginaIntimacoes() {
-  $('#principal').innerHTML = `<div class="titulo-pagina titulo-mesa"><div><h1>Intimações<span class="secao-titulo" id="secao-mesa">${ROTULO_SIS[S.sistema]}</span></h1>
+  $('#principal').innerHTML = `<div class="titulo-pagina titulo-mesa"><div><h1>${migalha('Intimações', '#intimacoes')}<span class="secao-titulo" id="secao-mesa">${esc(ROTULO_SIS[S.sistema])}</span></h1>
       <div class="estado-lista" id="estado-lista" role="status"></div></div>
       <button class="btn primario" id="btn-atualizar">${icone('refresh-circle')}<span>Atualizar<span class="sufixo-atualizar"> lista</span></span></button></div>
     <div class="painel-abas mesa" id="painel-fila" role="region" aria-label="Intimações · ${ROTULO_SIS[S.sistema]}">
@@ -2901,9 +2896,14 @@ const areasConfig = () => AREAS_CONFIG.filter(a => (!a.admin || S.eu?.admin) &&
 const areaConfig = (chave) => AREAS_CONFIG.find(a => a.chave === chave);
 const nomeAreaConfig = (chave) => areaConfig(chave).nome;
 // Título da seção: numa área filha, com o caminho ("Tribunais › TJPR (Projudi)").
-const tituloAreaConfig = (chave) => {
+const tituloAreaConfigTexto = (chave) => {
   const a = areaConfig(chave);
   return a.pai ? `${nomeAreaConfig(a.pai)} › ${a.nome}` : a.nome;
+};
+// O mesmo caminho, mas com o pai clicável (o último trecho é a área aberta).
+const tituloAreaConfig = (chave) => {
+  const a = areaConfig(chave);
+  return a.pai ? `${migalha(nomeAreaConfig(a.pai), '#configuracoes/' + a.pai)} › ${esc(a.nome)}` : esc(a.nome);
 };
 
 let atualizarIAConfig = () => {};
@@ -2913,7 +2913,7 @@ function mostrarAreaConfig(chave) {
   S.abaConfig = chave;
   $$('#cfg [data-area]').forEach((p) => { p.hidden = p.dataset.area !== chave; });
   const secao = $('#secao-config');
-  if (secao) secao.textContent = tituloAreaConfig(chave);
+  if (secao) secao.innerHTML = tituloAreaConfig(chave);
   if (chave !== 'ia' || S.abaIA) marcarEnderecoConfig();
   marcarSubmenus();
   atualizarIAConfig();
@@ -2927,8 +2927,8 @@ function marcarEnderecoConfig() {
 async function paginaConfig() {
   if (S.pagina !== 'configuracoes') return;
   if (!areasConfig().some(a => a.chave === S.abaConfig)) S.abaConfig = 'tribunais';
-  const secao = esc(tituloAreaConfig(S.abaConfig));
-  $('#principal').innerHTML = tituloPagina(`Configurações<span class="secao-titulo" id="secao-config">${secao}</span>`) + '<div id="cfg"><p class="estado-lista" role="status">Carregando as configurações…</p></div>';
+  const secao = tituloAreaConfig(S.abaConfig);
+  $('#principal').innerHTML = tituloPagina(`${migalha('Configurações', '#configuracoes')}<span class="secao-titulo" id="secao-config">${secao}</span>`) + '<div id="cfg"><p class="estado-lista" role="status">Carregando as configurações…</p></div>';
   const cfg = $('#cfg');
   try {
     const dados = await GET('/api/config');
@@ -3063,7 +3063,7 @@ function renderConfig() {
   const sel = (chave, opcoes) => `<select data-cfg="${chave}" ${dis}>${opcoes.map(([v, r]) => `<option value="${v}" ${String(k[chave]) === v ? 'selected' : ''}>${r}</option>`).join('')}</select>`;
   const numero = (chave, min, max, passo = 1) => `<input type="number" min="${min}" max="${max}" step="${passo}" data-cfg="${chave}" value="${esc(k[chave])}" ${dis}>`;
   const painel = (chave) => `<div class="painel-abas" role="region" id="cfg-${chave}" data-area="${chave}" tabindex="-1"
-    aria-label="${esc(tituloAreaConfig(chave))}" ${chave === S.abaConfig ? '' : 'hidden'}>`;
+    aria-label="${esc(tituloAreaConfigTexto(chave))}" ${chave === S.abaConfig ? '' : 'hidden'}>`;
   $('#cfg').innerHTML = `${painel('tribunais')}${painelTribunais(c)}</div>
     ${painel('projudi')}${trilhaTribunais}
     ${cartaoSistema('projudi')}
