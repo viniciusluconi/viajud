@@ -141,10 +141,19 @@ enum Datas {
         return f
     }
 
+    /// Instantes gravados em UTC sem fuso ("2026-12-01 17:21:31"), como o último acesso do perfil.
+    private static func utc(_ valor: String) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f.date(from: valor)
+    }
+
     /// Instante ISO do servidor ("2026-12-01T13:52:57-03:00") em data e hora de Brasília.
     static func instante(_ valor: String?) -> String? {
         guard let valor, !valor.isEmpty else { return nil }
-        guard let d = iso().date(from: valor) else { return valor }
+        guard let d = iso().date(from: valor) ?? utc(valor) else { return valor }
         let f = DateFormatter()
         f.locale = Locale(identifier: "pt_BR")
         f.timeZone = TimeZone(secondsFromGMT: -3 * 3600)

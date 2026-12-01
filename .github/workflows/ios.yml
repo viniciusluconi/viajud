@@ -95,6 +95,7 @@ jobs:
             xcrun xcresulttool export attachments --path "$RESULTADO" --output-path "$SAIDA/capturas" || true
             ditto -c -k --keepParent "$RESULTADO" "$SAIDA/Viajud.xcresult.zip"
           fi
+          ls -la "$SAIDA"
           {
             echo "## Testes do app iOS"
             if [ -f "$SAIDA/resumo.json" ]; then
@@ -108,10 +109,5 @@ jobs:
         if: always()
         with:
           name: ios-testes-simulador
-          path: |
-            ${{ runner.temp }}/saida/capturas
-            ${{ runner.temp }}/saida/simulador.mp4
-            ${{ runner.temp }}/saida/Viajud.xcresult.zip
-            ${{ runner.temp }}/saida/*.log
-            ${{ runner.temp }}/saida/resumo.json
+          path: ${{ runner.temp }}/saida
           retention-days: 14

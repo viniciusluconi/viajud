@@ -72,6 +72,7 @@ final class SituacaoTests: XCTestCase {
         XCTAssertEqual(Datas.dia("2026-11-20"), "20/11/2026")
         XCTAssertEqual(Datas.dia("20/11/2026"), "20/11/2026")
         XCTAssertEqual(Datas.instante("2026-01-02T08:05:00-03:00"), "02/01/2026 às 08:05")
+        XCTAssertEqual(Datas.instante("2026-01-02 11:05:00"), "02/01/2026 às 08:05")
         XCTAssertNil(Datas.instante(nil))
     }
 }

@@ -74,7 +74,8 @@ struct FilaView: View {
 
     var body: some View {
         let lista = modelo.visiveis(filtro: filtro, busca: busca)
-        List(selection: $selecao) {
+        // A seleção só existe no modo de seleção: fora dele, o toque abre o processo.
+        List(selection: editando.isEditing ? $selecao : nil) {
             Section {
                 filtros
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
