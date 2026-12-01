@@ -413,15 +413,40 @@ class Turno:
             self.eventos.append({"tipo": tipo, **dados})
 
 
+def _rotulo_leitura(caminho):
+    """Nome legível do arquivo que a IA abriu: documento dos autos, modelo, instrução ou arquivo enviado."""
+    p = Path(str(caminho or ""))
+    if not p.name:
+        return "Lendo um arquivo"
+    if p.name == "pacote.md":
+        return "Lendo os autos"
+    if p.name == "CLAUDE.md":
+        return "Lendo as instruções do escritório"
+    base = re.sub(r"\.(txt|md|pdf)$", "", re.sub(r"\.txt$", "", p.name), flags=re.I)
+    if p.parent.name == "modelos":
+        return f"Lendo o modelo {base}"
+    if p.parent.name == "instrucoes":
+        return f"Lendo as instruções ({re.sub(r'^[0-9]+_', '', base).replace('_', ' ').lower()})"
+    if p.parent.name == "anexos" and PASTA_CHAT in p.parents:
+        return f"Lendo o arquivo enviado {re.sub(r'^[0-9]{3}-', '', base)}"
+    base = re.sub(r"^[0-9]+\s+", "", base)                     # "20 evento 1, OUT20 OUT20" -> "evento 1, OUT20"
+    palavras = base.split()
+    if len(palavras) > 1 and palavras[-1] == palavras[-2]:
+        base = " ".join(palavras[:-1])
+    return f"Lendo {base}"
+
+
 def _rotulo_ferramenta(nome, entrada):
     entrada = entrada if isinstance(entrada, dict) else {}
     curto = nome[len(PREFIXO_MCP):] if nome.startswith(PREFIXO_MCP) else nome
     if curto == "Read":
-        return f"Lendo {Path(str(entrada.get('file_path') or '')).name or 'um arquivo'}"
+        return _rotulo_leitura(entrada.get("file_path"))
     if curto == "Grep":
-        return f"Procurando “{str(entrada.get('pattern') or '')[:60]}” nos arquivos"
+        termo = str(entrada.get("pattern") or "").strip()
+        simples = re.fullmatch(r"[\w\s.,/º°ª§-]{2,40}", termo)      # expressão regular não vai para a tela
+        return f"Procurando “{termo}” nos autos" if simples else "Procurando nos autos"
     if curto == "Glob":
-        return "Listando arquivos"
+        return "Listando os arquivos dos autos"
     if curto in ("WebSearch", "WebFetch"):
         return "Pesquisando na web"
     return {"ver_processo": "Consultando os dados do processo", "ver_analise": "Consultando a análise",

@@ -3,7 +3,7 @@
    A resposta chega pelo fluxo SSE /api/chat/conversas/{id}/eventos; a mensagem final fica no servidor. */
 
 const CHAT = { pid: null, processo: null, conversas: [], atual: null, fonte: null, viva: null, pendentes: [],
-  enviando: 0, disponivel: true, motivo: '' };
+  enviando: 0, disponivel: true, motivo: '', abertos: new Set() };
 const SUGESTOES_CHAT = ['Resuma o processo e a situação atual', 'O que a última intimação determina e qual é o prazo?',
   'Quais são os riscos e as alternativas neste caso?'];
 
@@ -69,35 +69,41 @@ function montarChat(painel, d) {
   fecharFluxoChat();
   painel.dataset.pid = String(d.id);
   Object.assign(CHAT, { pid: d.id, conversas: [], atual: null, viva: null, pendentes: [], enviando: 0 });
-  painel.innerHTML = `<div class="chat" id="chat">
+  painel.innerHTML = `<div class="chat vazio" id="chat"><div class="chat-coluna">
       <div class="chat-topo">
         <select id="chat-conversas" aria-label="Conversas deste processo" hidden></select>
-        <button type="button" class="btn peq fantasma" data-chat-nova>${icone('plus')}Nova conversa</button>
+        <span class="chat-topo-espaco"></span>
+        <button type="button" class="btn peq fantasma" data-chat-nova hidden>${icone('plus')}Nova conversa</button>
         <button type="button" class="btn-icone" data-chat-apagar aria-label="Apagar esta conversa" title="Apagar esta conversa" hidden>${icone('lixeira')}</button>
-        <span class="chat-privado fraco">Só você vê as suas conversas.</span>
       </div>
       <div class="alerta" id="chat-aviso" hidden></div>
       <div class="chat-mensagens" id="chat-mensagens" role="log" aria-live="polite" aria-label="Mensagens da conversa"></div>
-      <div class="chat-pe"><form class="chat-compositor" id="chat-form">
-        <div class="chat-pendentes" id="chat-pendentes"></div>
-        <textarea id="chat-texto" rows="1" aria-label="Mensagem para a IA"
-          placeholder="Pergunte sobre o processo, envie documentos ou peça a petição…"></textarea>
-        <div class="chat-acoes">
-          <label class="btn-icone" title="Anexar arquivos (PDF, imagem, texto ou documento)" aria-label="Anexar arquivos">
-            <input type="file" id="chat-arquivo" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.doc,.odt,.rtf">${icone('anexo')}</label>
-          <span class="chat-dica fraco">Enter envia · Shift+Enter quebra a linha</span>
-          <button type="button" class="btn peq" id="chat-parar" hidden>${icone('stop-circle-outline')}Parar</button>
-          <button type="submit" class="btn primario peq" id="chat-enviar">${icone('enviar')}Enviar</button>
-        </div>
-      </form></div>
-    </div>`;
+      <div class="chat-pe">
+        <form class="chat-compositor" id="chat-form">
+          <div class="chat-pendentes" id="chat-pendentes"></div>
+          <div class="chat-linha">
+            <label class="chat-btn" title="Anexar arquivos (PDF, imagem, texto ou documento)" aria-label="Anexar arquivos">
+              <input type="file" id="chat-arquivo" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.doc,.odt,.rtf">${icone('plus')}</label>
+            <textarea id="chat-texto" rows="1" aria-label="Mensagem para a IA" placeholder="Pergunte sobre o processo…"></textarea>
+            <button type="submit" class="chat-btn enviar" id="chat-enviar" aria-label="Enviar" title="Enviar (Enter)">${icone('enviar')}</button>
+            <button type="button" class="chat-btn parar" id="chat-parar" aria-label="Parar a resposta" title="Parar a resposta" hidden>${icone('parar')}</button>
+          </div>
+        </form>
+        <p class="chat-rodape">Só você vê esta conversa. A IA pode errar: confira nos autos.</p>
+      </div>
+      <div class="chat-sugestoes" id="chat-sugestoes">${SUGESTOES_CHAT.map(s => `<button type="button" class="chat-sugestao" data-chat-sugestao="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+    </div></div>`;
   ligarChat(painel);
   carregarConversasChat();
 }
 
 function ligarChat(painel) {
   const texto = $('#chat-texto', painel);
-  const ajustar = () => { texto.style.height = 'auto'; texto.style.height = Math.min(texto.scrollHeight + 2, 220) + 'px'; };
+  const ajustar = () => {
+    texto.style.height = 'auto';
+    texto.style.height = Math.min(texto.scrollHeight, 240) + 'px';
+    botaoEnviarChat();
+  };
   texto.addEventListener('input', ajustar);
   texto.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviarChat(); }
@@ -127,6 +133,12 @@ function ligarChat(painel) {
     }
     return null;
   };
+  // Grupos de consultas abertos continuam abertos depois de um redesenho.
+  painel.addEventListener('toggle', (e) => {
+    const chave = e.target.dataset?.passos;
+    if (!chave) return;
+    if (e.target.open) CHAT.abertos.add(chave); else CHAT.abertos.delete(chave);
+  }, true);
   painel.addEventListener('input', (e) => {
     if (!e.target.matches('[data-cp-orientacao]')) return;
     const p = propostaDe(e.target);
@@ -159,13 +171,21 @@ function chatVisivel() {
   return painel && document.body.contains(painel) && CHAT.pid === S.processo;
 }
 
+// O botão de enviar só fica ativo com texto ou arquivo (como no Claude).
+function botaoEnviarChat() {
+  const botao = chatVisivel() && $('#chat-enviar');
+  if (!botao) return;
+  const temConteudo = !!$('#chat-texto').value.trim() || CHAT.pendentes.some(a => !a.enviando);
+  botao.disabled = !CHAT.disponivel || CHAT.enviando > 0 || !temConteudo;
+}
+
 function estadoComposicao() {
   if (!chatVisivel()) return;
   const ocupado = !!CHAT.viva;
   $('#chat-parar').hidden = !ocupado;
   $('#chat-enviar').hidden = ocupado;
-  $('#chat-enviar').disabled = !CHAT.disponivel || CHAT.enviando > 0;
   $('#chat-texto').disabled = !CHAT.disponivel;
+  $('[data-chat-nova]').hidden = !CHAT.atual;
   const aviso = $('#chat-aviso');
   aviso.hidden = CHAT.disponivel;
   aviso.textContent = CHAT.disponivel ? '' : CHAT.motivo;
@@ -176,6 +196,7 @@ function estadoComposicao() {
   $('#chat-pendentes').innerHTML = CHAT.pendentes.map(a => `<span class="chat-anexo${a.enviando ? ' enviando' : ''}">
       ${icone(a.enviando ? 'loading' : 'anexo')}<span>${esc(a.nome)}</span>${a.enviando ? '' :
       `<button type="button" class="btn-icone" data-chat-remover="${a.id}" aria-label="Remover ${esc(a.nome)}">${icone('close')}</button>`}</span>`).join('');
+  botaoEnviarChat();
 }
 
 // ------------------------------------------------------------------ conversas
@@ -245,12 +266,21 @@ function anexosDaConversa() {
   return lista;
 }
 
+// Consultas seguidas da IA (ler um documento, procurar, calcular) viram uma linha só, que abre ao clicar.
+function htmlPassosChat(passos, chave, trabalhando) {
+  const ult = passos.at(-1).texto;
+  if (trabalhando) return `<div class="chat-passo">${icone('loading')}<span>${esc(ult)}…</span></div>`;
+  if (passos.length === 1) return `<div class="chat-passo">${icone('text-box-search-outline')}<span>${esc(ult)}</span></div>`;
+  return `<details class="chat-passos" data-passos="${esc(chave)}" ${CHAT.abertos.has(chave) ? 'open' : ''}>
+    <summary>${icone('text-box-search-outline')}<span>${passos.length} consultas aos autos e às ferramentas</span>${icone('chevron-down')}</summary>
+    <ul>${passos.map(p => `<li>${esc(p.texto)}</li>`).join('')}</ul></details>`;
+}
+
 function htmlParteChat(p, viva) {
   if (p.tipo === 'texto') return `<div class="chat-md">${mdChat(p.texto)}</div>`;
-  if (p.tipo === 'atividade') return `<div class="chat-atividade">${icone('text-box-search-outline')}${esc(p.texto)}</div>`;
   if (p.tipo === 'proposta') return htmlPropostaChat(p, viva);
   if (p.tipo === 'erro') return `<div class="alerta erro">${esc(p.texto)}</div>`;
-  if (p.tipo === 'aviso') return `<div class="chat-atividade">${esc(p.texto)}</div>`;
+  if (p.tipo === 'aviso') return `<div class="chat-passo">${esc(p.texto)}</div>`;
   return '';
 }
 
@@ -261,9 +291,14 @@ function htmlMensagemChat(m, viva = false) {
       `<a class="chat-anexo" href="/api/chat/conversas/${CHAT.atual.id}/anexos/${p.id}" target="_blank" rel="noopener">${icone('anexo')}<span>${esc(p.nome)}</span></a>`).join('');
     return `<div class="chat-msg usuario"><div class="chat-balao">${textos ? `<div>${textos}</div>` : ''}${anexos ? `<div class="chat-anexos">${anexos}</div>` : ''}</div></div>`;
   }
-  const corpo = m.partes.map(p => htmlParteChat(p, viva)).join('');
-  const pensando = viva && !m.partes.some(p => p.tipo === 'texto' && p.texto.trim())
-    ? `<div class="chat-atividade">${icone('loading')}Pensando…</div>` : '';
+  let corpo = '';
+  for (let i = 0; i < m.partes.length; i++) {
+    if (m.partes[i].tipo !== 'atividade') { corpo += htmlParteChat(m.partes[i], viva); continue; }
+    const inicio = i;
+    while (i + 1 < m.partes.length && m.partes[i + 1].tipo === 'atividade') i++;
+    corpo += htmlPassosChat(m.partes.slice(inicio, i + 1), `${m.id ?? 'viva'}-${inicio}`, viva && i === m.partes.length - 1);
+  }
+  const pensando = viva && !m.partes.length ? `<div class="chat-passo">${icone('loading')}<span>Pensando…</span></div>` : '';
   return `<div class="chat-msg assistente${viva ? ' viva' : ''}">${corpo}${pensando}</div>`;
 }
 
@@ -271,13 +306,13 @@ function renderMensagensChat() {
   if (!chatVisivel()) return;
   const caixa = $('#chat-mensagens');
   const msgs = CHAT.atual?.mensagens || [];
-  if (!msgs.length && !CHAT.viva) {
+  const vazio = !msgs.length && !CHAT.viva;
+  $('#chat').classList.toggle('vazio', vazio);
+  if (vazio) {
     caixa.innerHTML = `<div class="chat-vazio">
-        <div class="chat-vazio-icone">${icone('chat')}</div>
-        <h2>Converse sobre este processo</h2>
-        <p class="fraco">A IA lê os autos, a análise e a peça atual, com as instruções do escritório. Para gerar uma peça,
-          ela propõe a orientação e você confirma: a geração é a mesma do botão das intimações.</p>
-        <div class="chat-sugestoes">${SUGESTOES_CHAT.map(s => `<button type="button" class="btn peq" data-chat-sugestao="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+        <h2>${icone('chat')}Converse sobre este processo</h2>
+        <p>A IA lê os autos, a análise e a peça com as instruções do escritório. Para gerar uma peça, ela propõe a
+          orientação e você confirma.</p>
       </div>`;
     return;
   }
@@ -310,6 +345,7 @@ function pertoDoFimChat() {
 }
 
 function rolarChat(forcar = false) {
+  if ($('#chat')?.classList.contains('vazio')) return;      // sem conversa, a página fica no topo
   const r = chatVisivel() && roladorChat();
   if (r && (forcar || pertoDoFimChat())) r.scrollTop = r.scrollHeight;
 }
@@ -359,6 +395,7 @@ async function enviarChat() {
     const r = await POST(`/api/chat/conversas/${conversa.id}/mensagens`, { texto, anexos: anexos.map(a => a.id) });
     campo.value = '';
     campo.style.height = 'auto';
+    botaoEnviarChat();
     CHAT.pendentes = [];
     conversa.mensagens = [...(conversa.mensagens || []), r.mensagem];
     conversa.titulo = r.titulo;

@@ -248,7 +248,7 @@ async function baixarPost(url, corpo, nomePadrao) {
 // Lucide desenha cada um. "loading" é o loader-circle girando (o Spinner do shadcn).
 function icone(nome) {
   const svg = { 'seta-pequena': 'chevron-right', 'janela-minimizar': 'minus', 'janela-fechar': 'close' }[nome] || nome;
-  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-chat#${svg}"></use></svg>`;
+  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-chat2#${svg}"></use></svg>`;
 }
 
 function botaoFechar(rotulo, atributos = 'data-fechar') {
