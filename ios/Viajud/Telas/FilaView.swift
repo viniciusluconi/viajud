@@ -69,13 +69,12 @@ struct FilaView: View {
     @State private var filtro: Filtro = .todas
     @State private var busca = ""
     @State private var selecao = Set<Int>()
-    @State private var editando: EditMode = .inactive
+    @State private var editando = false
     @State private var enviando = false
 
     var body: some View {
         let lista = modelo.visiveis(filtro: filtro, busca: busca)
-        // A seleção só existe no modo de seleção: fora dele, o toque abre o processo.
-        List(selection: editando.isEditing ? $selecao : nil) {
+        List {
             Section {
                 filtros
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -98,21 +97,36 @@ struct FilaView: View {
                         .foregroundStyle(.red)
                 }
             }
-            .selectionDisabled()
 
             Section {
                 ForEach(lista) { p in
-                    NavigationLink(value: p.id) {
-                        LinhaProcesso(processo: p, eu: modelo.eu?.id)
+                    if editando {
+                        Button {
+                            if selecao.contains(p.id) { selecao.remove(p.id) } else { selecao.insert(p.id) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: selecao.contains(p.id) ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(selecao.contains(p.id) ? Color.accentColor : Color.secondary)
+                                LinhaProcesso(processo: p, eu: modelo.eu?.id)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("selecionar-\(p.numero)")
+                        .accessibilityAddTraits(selecao.contains(p.id) ? .isSelected : [])
+                    } else {
+                        NavigationLink(value: p.id) {
+                            LinhaProcesso(processo: p, eu: modelo.eu?.id)
+                        }
+                        .accessibilityIdentifier("processo-\(p.numero)")
+                        .swipeActions(edge: .trailing) { acoesDeslize(p) }
+                        .contextMenu { acoesMenu(p) }
                     }
-                    .accessibilityIdentifier("processo-\(p.numero)")
-                    .swipeActions(edge: .trailing) { acoesDeslize(p) }
-                    .contextMenu { acoesMenu(p) }
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .environment(\.editMode, $editando)
         .overlay {
             if modelo.carregou && lista.isEmpty {
                 ContentUnavailableView(
@@ -188,11 +202,9 @@ struct FilaView: View {
             }
             .disabled(modelo.listas.values.contains(where: \.atualizando))
             .accessibilityIdentifier("botaoAtualizarTribunal")
-            Button(editando.isEditing ? "OK" : "Selecionar") {
-                withAnimation {
-                    editando = editando.isEditing ? .inactive : .active
-                    selecao.removeAll()
-                }
+            Button(editando ? "OK" : "Selecionar") {
+                editando.toggle()
+                selecao.removeAll()
             }
             .accessibilityIdentifier("botaoSelecionar")
         }
@@ -200,7 +212,7 @@ struct FilaView: View {
 
     @ViewBuilder
     private var barraLote: some View {
-        if editando.isEditing {
+        if editando {
             HStack {
                 Button("Só baixar os autos") { Task { await processar(Array(selecao), modo: "coletar") } }
                 Spacer()
@@ -303,7 +315,7 @@ struct FilaView: View {
         do {
             let r = try await api.processar(ids: ids, modo: modo)
             if !r.bloqueados.isEmpty || !r.ignorados.isEmpty { modelo.aviso = r.resumo }
-            editando = .inactive
+            editando = false
             selecao.removeAll()
             await modelo.carregar(api)
         } catch {

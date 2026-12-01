@@ -187,6 +187,13 @@ final class APIClient: @unchecked Sendable {
         let resposta: URLResponse
         do {
             (dados, resposta) = try await sessao.data(for: pedido)
+        } catch let erro as URLError where erro.code == .networkConnectionLost {
+            // Conexão reaproveitada que o servidor já tinha fechado: o pedido não chegou a ser lido. Tenta uma vez.
+            do {
+                (dados, resposta) = try await sessao.data(for: pedido)
+            } catch let erro as URLError {
+                throw ErroAPI(status: 0, mensagem: Self.mensagem(erro))
+            }
         } catch let erro as URLError {
             throw ErroAPI(status: 0, mensagem: Self.mensagem(erro))
         }
@@ -219,8 +226,10 @@ final class APIClient: @unchecked Sendable {
 
     static func mensagem(_ erro: URLError) -> String {
         switch erro.code {
-        case .notConnectedToInternet, .networkConnectionLost:
+        case .notConnectedToInternet:
             return "Sem conexão com a internet."
+        case .networkConnectionLost:
+            return "A conexão com o servidor caiu. Tente de novo."
         case .timedOut:
             return "O servidor demorou demais para responder."
         case .cannotFindHost, .dnsLookupFailed:

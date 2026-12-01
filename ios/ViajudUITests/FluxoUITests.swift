@@ -62,8 +62,11 @@ final class FluxoUITests: XCTestCase {
 
         linha.tap()
         XCTAssertTrue(app.staticTexts["providencia"].waitForExistence(timeout: 15), "a análise não apareceu")
-        XCTAssertTrue(app.staticTexts["mensagemCliente"].exists)
         foto("04-analise")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["mensagemCliente"].waitForExistence(timeout: 5), "a mensagem para o cliente não apareceu")
+        foto("04b-mensagem-cliente")
+        app.swipeDown()
 
         app.buttons["Peça"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["visualizadorPDF"].waitForExistence(timeout: 20), "o PDF da peça não abriu")
