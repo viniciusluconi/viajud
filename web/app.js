@@ -248,7 +248,7 @@ async function baixarPost(url, corpo, nomePadrao) {
 // Lucide desenha cada um. "loading" é o loader-circle girando (o Spinner do shadcn).
 function icone(nome) {
   const svg = { 'seta-pequena': 'chevron-right', 'janela-minimizar': 'minus', 'janela-fechar': 'close' }[nome] || nome;
-  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0#${svg}"></use></svg>`;
+  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-chat#${svg}"></use></svg>`;
 }
 
 function botaoFechar(rotulo, atributos = 'data-fechar') {
@@ -1987,7 +1987,7 @@ async function abrirProtocoloLote(ids, sistema = S.sistema) {
 }
 
 // ================================================================ PÁGINA DO PROCESSO
-const ABAS_PROCESSO = { analise: 'Análise', peca: 'Peça', intimacoes: 'Intimações', autos: 'Autos' };
+const ABAS_PROCESSO = { analise: 'Análise', peca: 'Peça', intimacoes: 'Intimações', autos: 'Autos', chat: 'Chat' };
 const urlArquivo = (a) => '/api/arquivos/' + a.caminho.split('/').map(encodeURIComponent).join('/');
 
 function foraDaCaixa(caixa, e) {
@@ -2170,7 +2170,8 @@ function renderProcesso(d) {
         `<section class="proc-painel" role="tabpanel" id="proc-aba-painel-${c}" tabindex="-1" hidden></section>`).join('')}`;
   }
   const podeEditar = (!d.bloqueado_por || d.bloqueado_por === S.eu.id) && !ANDAMENTO.has(d.status);
-  const secoes = { analise: secaoAnalise(d), peca: secaoPeca(d, podeEditar), intimacoes: secaoIntimacoes(d), autos: secaoAutos(d) };
+  const secoes = { analise: secaoAnalise(d), peca: secaoPeca(d, podeEditar), intimacoes: secaoIntimacoes(d), autos: secaoAutos(d),
+    chat: typeof montarChat === 'function' ? true : null };
   const disponiveis = Object.keys(ABAS_PROCESSO).filter(c => secoes[c] != null);
   if (!disponiveis.includes(S.abaProcesso)) S.abaProcesso = abaInicial(d, disponiveis);
   $('#proc-cab').innerHTML = cabecalhoProcesso(d);
@@ -2182,6 +2183,7 @@ function renderProcesso(d) {
     const painel = $(`#proc-aba-painel-${c}`);
     if (secoes[c] == null) { painel.hidden = true; painel.replaceChildren(); continue; }
     if (c === 'peca') atualizarPainelPeca(painel, secoes.peca);
+    else if (c === 'chat') montarChat(painel, d);       // chat.js: montado uma vez, a conversa não é redesenhada
     else painel.innerHTML = secoes[c];
   }
   ligarAbas($('#proc-aba'), (chave) => {

@@ -293,6 +293,30 @@ def montar_pacote_md(pac, pasta):
     return "\n".join(L) + "\n"
 
 
+PASTA_ESCRITORIO = "escritorio"     # documentos enviados pelo escritório no chat (fora de documentos/, que a coleta refaz)
+
+
+def documentos_do_escritorio(pasta: Path):
+    """Seção da tarefa com os documentos que o escritório enviou pelo chat para a peça. Vale para todos os provedores,
+    porque o texto vai na própria tarefa."""
+    pasta_docs = pasta / PASTA_ESCRITORIO
+    textos = sorted(pasta_docs.glob("*.txt")) if pasta_docs.is_dir() else []
+    if not textos:
+        return ""
+    limite = db.cfg_int("max_chars_documento", 40000, 10, 400000)
+    L = ["## DOCUMENTOS ENVIADOS PELO ESCRITÓRIO (não constam dos autos)",
+         "Enviados pelo usuário no chat do Viajud para esta peça. Use-os como fonte de fatos informada pelo escritório "
+         "e não os cite como movimento ou evento dos autos."]
+    for txt in textos:
+        texto = txt.read_text(encoding="utf-8", errors="replace").strip()
+        L += ["", f"### {txt.stem}"]
+        if len(texto) > limite:
+            L += [texto[:limite], f"[Texto truncado em {limite} caracteres; íntegra em {PASTA_ESCRITORIO}/{txt.name}]"]
+        else:
+            L.append(texto or "[Sem texto extraído. Consulte o arquivo original na mesma pasta, se acessível.]")
+    return "\n".join(L) + "\n"
+
+
 def escrever_tarefa(pasta: Path, numero, sistema, orientacao="", adendo="", anterior=None):
     d = hoje()
     web = db.cfg_ler("pesquisa_web", "0") == "1"
@@ -324,6 +348,9 @@ def escrever_tarefa(pasta: Path, numero, sistema, orientacao="", adendo="", ante
                       "Nos demais casos use manifestacao. Desconsidere referências históricas a esses atos.")
     if adendo.strip():
         partes.append(f"## AJUSTE PEDIDO PELO USUÁRIO NESTA VERSÃO (prevalece)\n\n{adendo.strip()}\n")
+    enviados = documentos_do_escritorio(pasta)
+    if enviados:
+        partes.append(enviados)
     partes.append("## Releitura obrigatória antes de redigir\n\n"
                   "Releia no contexto a orientação vigente, o 07, as regras aprendidas aplicáveis e a redação do "
                   "modelo escolhido. Confira o polo, o ato e cada pedido com os dados destes autos. Em peça simples, "

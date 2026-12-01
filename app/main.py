@@ -10,14 +10,14 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import VERSAO, agenda, analise, aprendizado, auth, calculo, certificado, codex, cripto, db, gerador, indices
+from . import VERSAO, agenda, analise, aprendizado, auth, calculo, certificado, chat, codex, cripto, db, gerador, indices
 from . import eproc, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, sistemas
 from .config import DIAGNOSTICO, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc, origens_da_mesa
 
@@ -36,6 +36,7 @@ PADROES = {
     "coleta_modo": "exportacao", "max_chars_pacote": "200000", "ocr_ativo": "1", "ocr_max_paginas": "300",
     "projudi_sociedade": "1", "indice_padrao": "ipca15", "metodo_correcao": "pro_rata",
     "demonstrativo_modo": "ambos", "usar_json_schema": "1",
+    "chat_simultaneos": "2", "chat_timeout_min": "10",       # chat de IA: respostas ao mesmo tempo e tempo limite
     # Atualização automática das listas de intimações (agenda.py): intervalo em minutos (0 desliga) e horário.
     "lista_auto_min": str(agenda.PADRAO_MIN), "lista_auto_inicio": agenda.INICIO_PADRAO, "lista_auto_fim": agenda.FIM_PADRAO,
 }
@@ -521,6 +522,92 @@ def regra_do_processo(pid: int, dados: dict, u=Depends(usuario)):
                                                           "usuário. Torne-a geral, para as próximas peças.")}
     except ValueError as e:
         _recusa(e)
+
+
+# --------------------------------------------------------------------- chat de IA
+def _chat(funcao, *args, **kwargs):
+    try:
+        return funcao(*args, **kwargs)
+    except chat.Erro as e:
+        raise HTTPException(e.status, str(e)) from None
+
+
+@app.get("/api/chat/disponivel")
+def chat_disponivel(u=Depends(usuario)):
+    return chat.disponibilidade()
+
+
+@app.get("/api/chat/conversas")
+def chat_conversas(processo: int, u=Depends(usuario)):
+    return {"conversas": chat.listar(u, processo), **chat.disponibilidade()}
+
+
+@app.post("/api/chat/conversas")
+def chat_criar(processo_id: int = Body(embed=True), u=Depends(usuario)):
+    return _chat(chat.criar, u, processo_id)
+
+
+@app.get("/api/chat/conversas/{cid}")
+def chat_conversa(cid: int, u=Depends(usuario)):
+    return _chat(chat.detalhe, cid, u)
+
+
+@app.delete("/api/chat/conversas/{cid}")
+def chat_apagar(cid: int, u=Depends(usuario)):
+    _chat(chat.apagar, cid, u)
+    return {"ok": True}
+
+
+@app.post("/api/chat/conversas/{cid}/anexos")
+async def chat_anexar(cid: int, request: Request, u=Depends(usuario)):
+    async with request.form(max_files=1, max_fields=1, max_part_size=chat.LIMITE_ANEXO + 1024) as form:
+        arquivo = form.get("arquivo")
+        if not isinstance(arquivo, UploadFile) or set(form) - {"arquivo"}:
+            raise HTTPException(400, "Envie um arquivo.")
+        return await run_in_threadpool(_chat, chat.anexar, cid, u, arquivo.filename, arquivo.file)
+
+
+@app.get("/api/chat/conversas/{cid}/anexos/{aid}")
+def chat_anexo(cid: int, aid: int, u=Depends(usuario)):
+    caminho, nome, tipo = _chat(chat.caminho_anexo, cid, aid, u)
+    return FileResponse(caminho, media_type=tipo, filename=nome, content_disposition_type="inline")
+
+
+@app.delete("/api/chat/conversas/{cid}/anexos/{aid}")
+def chat_remover_anexo(cid: int, aid: int, u=Depends(usuario)):
+    _chat(chat.remover_anexo, cid, aid, u)
+    return {"ok": True}
+
+
+@app.post("/api/chat/conversas/{cid}/mensagens", status_code=202)
+def chat_enviar(cid: int, texto: str = Body("", embed=True), anexos: list[int] = Body([], embed=True),
+                u=Depends(usuario)):
+    return _chat(chat.enviar, cid, u, texto, anexos)
+
+
+@app.get("/api/chat/conversas/{cid}/eventos")
+def chat_eventos(cid: int, request: Request, desde: int = 0, u=Depends(usuario)):
+    _chat(chat.detalhe, cid, u)                        # confere o dono antes de abrir o fluxo
+    ultimo = request.headers.get("last-event-id", "")
+    inicio = int(ultimo) if ultimo.isdigit() else max(0, desde)
+    return StreamingResponse(chat.fluxo(cid, u, inicio, request.is_disconnected), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/chat/conversas/{cid}/parar")
+def chat_parar(cid: int, u=Depends(usuario)):
+    return {"ok": True, "parado": _chat(chat.parar, cid, u)}
+
+
+@app.post("/api/chat/conversas/{cid}/propostas/{prop}/gerar")
+def chat_gerar(cid: int, prop: str, orientacao: str = Body(embed=True), salvar_regra: bool = Body(False, embed=True),
+               anexos: list[int] = Body([], embed=True), u=Depends(usuario)):
+    return _chat(chat.gerar, cid, prop, u, orientacao, salvar_regra, anexos)
+
+
+@app.post("/api/chat/conversas/{cid}/propostas/{prop}/descartar")
+def chat_descartar(cid: int, prop: str, u=Depends(usuario)):
+    return _chat(chat.descartar, cid, prop, u)
 
 
 def _arquivo_seguro(caminho):

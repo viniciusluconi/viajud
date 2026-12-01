@@ -9,6 +9,8 @@ App web do escritório, instalado na VPS. Ele entra sozinho no Projudi e no epro
 - **Cálculo próprio:** correção pelo IPCA-15 (IBGE), juros pela Selic até 29/08/2024 (Tema 1.368/STJ) e pela taxa legal desde 30/08/2024 (Lei 14.905/2024; Res. CMN 5.171/2024). Os índices são baixados e atualizados sozinhos (Banco Central e IBGE).
 - **Aprendizado:** as regras são redigidas pela IA. Na tela Aprendizado, escreva em **Texto da nova regra** o que deseja, com as suas palavras, e use **Gerar nova regra**: o provedor de IA em uso interpreta o pedido, confere com as instruções do escritório e com as regras ativas, redige o texto completo e detalhado (uma regra por assunto) e escolhe o escopo, criando um novo se nenhum servir. Só o texto redigido pela IA é cadastrado; se ele superar uma regra ativa, a antiga é desativada (continua na lista, riscada). O mesmo vale na página do processo: em **Ajustar a peça**, a opção "Usar também nas próximas peças" faz a IA redigir a regra a partir do ajuste depois da nova versão, e **Gerar nova regra** transforma a regra sugerida pela análise. O escopo não é escolhido à mão. A geração é uma consulta à IA e pode levar alguns minutos.
 
+- **Chat de IA (aba Chat do processo):** converse sobre o processo com a mesma IA e as mesmas instruções da geração das peças. Detalhes em [Chat de IA](#chat-de-ia).
+
 ## Segurança e regras de coleta
 
 - O processo é aberto sempre pelo link do número. O índice de movimentos e documentos é lido pelo "Navegar" (Projudi) e pela página do processo (eproc).
@@ -111,6 +113,18 @@ Abra o PDF para revisá-lo, acrescente os comprovantes e confira o tipo e o sigi
 Se um PDF já estiver na seleção do eproc, o aplicativo confere seu conteúdo e reaproveita o arquivo quando ele corresponde ao envio. Se a seleção contiver uma versão anterior da peça, confira as versões indicadas e marque **Substituir o PDF** para autorizar a troca ao peticionar.
 
 O aplicativo registra o número do evento nos autos. Se o tribunal perder a conexão depois do envio final, o processo fica em **Conferir protocolo**. Abra os autos e registre o número do evento da petição ou confirme que a movimentação não ocorreu.
+
+### Chat de IA
+
+Na página do processo, a aba **Chat** abre uma conversa sobre aquele processo. Ela usa o Claude Code do servidor, com a mesma conta, o mesmo modelo, o mesmo nível de inteligência e as mesmas instruções do escritório da geração das peças. O chat exige o Claude configurado em Configurações, mesmo que a equipe gere as peças com o Codex ou a OpenAI.
+
+- **O que a IA lê:** os autos baixados (o pacote e os documentos), a análise e a peça atual, os dados da lista de intimações e o cálculo próprio do Viajud. Se a peça já foi gerada pelo Claude e os autos não mudaram, a conversa parte da própria sessão que gerou a peça.
+- **Arquivos:** envie PDF, imagem (PNG, JPG, WEBP), texto ou documento (DOCX, DOC, ODT, RTF), até 25 MB e 10 por mensagem, pelo clipe ou arrastando para a conversa. O texto é extraído no servidor, com OCR nas páginas escaneadas.
+- **Gerar a peça pelo chat:** a IA não escreve a peça na conversa. Quando você pede, ela mostra um cartão com a orientação resumida da conversa. Revise, marque os arquivos da conversa que devem ir para a peça e use **Gerar**. A geração é a mesma do botão das intimações: instruções, matriz, modelos, regras aprendidas, cálculo, timbrado e conferências. A primeira peça vai como orientação; com peça pronta, vai como ajuste de uma nova versão, com a opção "Usar também nas próximas peças". O bloqueio do processo vale como no botão.
+- **Arquivos enviados para a peça** ficam na pasta do processo, em `escritorio/`, e entram em todas as gerações seguintes daquele processo, identificados como documentos do escritório (não como movimentos dos autos).
+- **Limites:** o chat não protocola, não dá ciência, não renuncia e não acessa o Projudi nem o eproc. As ferramentas da IA só leem, e só o processo da conversa.
+- **Privacidade:** cada conversa só aparece para quem a criou. **Apagar esta conversa** remove as mensagens e os arquivos enviados.
+- **Servidor:** no máximo 2 respostas ao mesmo tempo e 10 minutos por resposta (`chat_simultaneos` e `chat_timeout_min` na configuração). A resposta continua se a página for fechada ou a conexão cair. Ao voltar, a conversa mostra o que chegou. **Parar** interrompe a resposta. Se o serviço reiniciar no meio de uma resposta, ela se perde e a pergunta precisa ser enviada de novo.
 
 ### Certificado e protocolo no Projudi
 

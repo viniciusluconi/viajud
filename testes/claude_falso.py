@@ -5,6 +5,10 @@ import re
 import sys
 
 args = sys.argv[1:]
+if "stream-json" in args:                   # chat do Viajud (app/chat.py)
+    import chat_falso
+    chat_falso.main(args)
+    sys.exit(0)
 prompt = args[args.index("-p") + 1] if "-p" in args else ""
 if prompt.startswith("--"):
     prompt = sys.stdin.read()

@@ -61,6 +61,20 @@ CREATE TABLE IF NOT EXISTS renuncias_projudi (
   estado TEXT NOT NULL, ciencia INTEGER NOT NULL DEFAULT 0, recibo TEXT UNIQUE, mensagem TEXT NOT NULL,
   status_analise TEXT NOT NULL DEFAULT 'sem_peca',
   atualizado_em TEXT NOT NULL, UNIQUE(processo_id, chave));
+CREATE TABLE IF NOT EXISTS conversas (
+  id INTEGER PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+  processo_id INTEGER REFERENCES processos(id), titulo TEXT NOT NULL, sessao TEXT,
+  criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS conversas_usuario ON conversas(usuario_id, processo_id, atualizado_em);
+CREATE TABLE IF NOT EXISTS mensagens (
+  id INTEGER PRIMARY KEY, conversa_id INTEGER NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+  papel TEXT NOT NULL, partes TEXT NOT NULL, criado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS mensagens_conversa ON mensagens(conversa_id, id);
+CREATE TABLE IF NOT EXISTS anexos (
+  id INTEGER PRIMARY KEY, conversa_id INTEGER NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+  mensagem_id INTEGER REFERENCES mensagens(id) ON DELETE CASCADE, nome TEXT NOT NULL, arquivo TEXT NOT NULL,
+  tipo TEXT NOT NULL, tamanho INTEGER NOT NULL, paginas INTEGER NOT NULL DEFAULT 0,
+  caracteres INTEGER NOT NULL DEFAULT 0, ocr INTEGER NOT NULL DEFAULT 0, criado_em TEXT NOT NULL);
 """
 
 
