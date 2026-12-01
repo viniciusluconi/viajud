@@ -76,6 +76,8 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      # O archive sai sem assinatura; a exportação assina com o certificado de distribuição gerenciado pela Apple
+      # (assinatura na nuvem, pela chave da API). Assim não é preciso guardar certificado nem perfil no repositório.
       - name: Arquivar (Release)
         run: |
           xcodebuild archive \
@@ -84,12 +86,8 @@ jobs:
             -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Viajud.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$CHAVE_API" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             MARKETING_VERSION="$VERSAO" \
             CURRENT_PROJECT_VERSION="$BUILD" \
