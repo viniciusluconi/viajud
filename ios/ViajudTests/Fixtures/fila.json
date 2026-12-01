@@ -1,0 +1,361 @@
+{
+    "itens": [
+        {
+            "id": 1,
+            "sistema": "projudi",
+            "numero": "0001234-56.2024.8.16.0021",
+            "intimacoes": [
+                {
+                    "evento": "Despacho - intimar a parte autora para dar andamento",
+                    "data_envio": "10/11/2026",
+                    "ultimo_dia_ciencia": "20/11/2026",
+                    "destino": "Empresa Exemplo Ltda.",
+                    "linhas": [
+                        "Empresa Exemplo Ltda. x Fulano de Tal",
+                        "1º Juizado Especial Cível de Curitiba"
+                    ]
+                }
+            ],
+            "somente_lista": false,
+            "somente_leitura": false,
+            "presente": true,
+            "status": "concluido",
+            "mensagem": "Peça gerada.",
+            "estado_protocolo": null,
+            "protocolo": null,
+            "mensagem_protocolo": null,
+            "ciencia_protocolo": false,
+            "tem_protocolo_incerto": false,
+            "prazo_correndo": false,
+            "tem_renuncia_incerta": false,
+            "pode_renunciar": false,
+            "estado_renuncia": null,
+            "mensagem_renuncia": "",
+            "recibos_renuncia": [],
+            "renuncia_atos": [
+                {
+                    "chave": "9f0f3a686d8d5eb706f864c947d8a6676c0fb02d0fe09205291cc1813380a253",
+                    "estado": null,
+                    "recibo": null,
+                    "mensagem": "",
+                    "pode": false,
+                    "motivo": "A coleta não identificou o ato, a postagem e o destinatário de cada intimação."
+                }
+            ],
+            "renuncia_na_versao": false,
+            "bloqueado_por": null,
+            "bloqueado_nome": null,
+            "bloqueado_em": null,
+            "visto_em": "2026-12-01T13:52:57-03:00",
+            "atualizado_em": "2026-12-01T13:52:57-03:00",
+            "versao": 1,
+            "nova_intimacao": false,
+            "analise_atual": true,
+            "tem_coleta": false,
+            "resumo": {
+                "providencia": "Peticionar requerendo a pesquisa de endereço pelo SISBAJUD.",
+                "cliente": "Empresa Exemplo Ltda.",
+                "gerar_peca": true,
+                "depende_do_cliente": false,
+                "tem_mensagem_cliente": true,
+                "tem_regra_sugerida": false,
+                "termo": "27/11/2026"
+            },
+            "arquivos": [
+                {
+                    "tipo": "peca_pdf",
+                    "rotulo": "Peça (.pdf)",
+                    "nome": "Petição 0001234-56.2024.8.16.0021.pdf",
+                    "caminho": "Peças/Petição 0001234-56.2024.8.16.0021.pdf"
+                }
+            ],
+            "tem_orientacao": false
+        },
+        {
+            "id": 2,
+            "sistema": "projudi",
+            "numero": "0007654-32.2025.8.16.0001",
+            "intimacoes": [
+                {
+                    "evento": "Ato ordinatório - manifestar sobre AR negativo",
+                    "data_envio": "25/11/2026",
+                    "ultimo_dia_ciencia": "05/12/2026",
+                    "linhas": [
+                        "Comércio Modelo S.A. x Beltrano da Silva",
+                        "2ª Vara Cível de Londrina"
+                    ]
+                }
+            ],
+            "somente_lista": false,
+            "somente_leitura": false,
+            "presente": true,
+            "status": "nova",
+            "mensagem": "",
+            "estado_protocolo": null,
+            "protocolo": null,
+            "mensagem_protocolo": null,
+            "ciencia_protocolo": false,
+            "tem_protocolo_incerto": false,
+            "prazo_correndo": false,
+            "tem_renuncia_incerta": false,
+            "pode_renunciar": false,
+            "estado_renuncia": null,
+            "mensagem_renuncia": "",
+            "recibos_renuncia": [],
+            "renuncia_atos": [
+                {
+                    "chave": "4992f57c7fbdf734ae1a837695b4eb3524b662cfb46678647d43d8f87442d147",
+                    "estado": null,
+                    "recibo": null,
+                    "mensagem": "",
+                    "pode": false,
+                    "motivo": "A renúncia exige uma análise concluída."
+                }
+            ],
+            "renuncia_na_versao": false,
+            "bloqueado_por": null,
+            "bloqueado_nome": null,
+            "bloqueado_em": null,
+            "visto_em": "2026-12-01T13:52:57-03:00",
+            "atualizado_em": "2026-12-01T13:52:57-03:00",
+            "versao": 0,
+            "nova_intimacao": false,
+            "analise_atual": false,
+            "tem_coleta": false,
+            "resumo": null,
+            "arquivos": [],
+            "tem_orientacao": false
+        },
+        {
+            "id": 3,
+            "sistema": "eproc",
+            "numero": "5001234-11.2025.8.16.0014",
+            "intimacoes": [
+                {
+                    "evento": "Intimação eletrônica - sentença",
+                    "data_envio": "20/11/2026",
+                    "prazo": "15 dias",
+                    "classe": "Cumprimento de sentença",
+                    "assunto": "Honorários",
+                    "juizo": "3ª Vara Cível de Maringá"
+                }
+            ],
+            "somente_lista": false,
+            "somente_leitura": false,
+            "presente": true,
+            "status": "nova",
+            "mensagem": "",
+            "estado_protocolo": null,
+            "protocolo": null,
+            "mensagem_protocolo": null,
+            "ciencia_protocolo": false,
+            "tem_protocolo_incerto": false,
+            "prazo_correndo": false,
+            "tem_renuncia_incerta": false,
+            "bloqueado_por": null,
+            "bloqueado_nome": null,
+            "bloqueado_em": null,
+            "visto_em": "2026-12-01T13:52:57-03:00",
+            "atualizado_em": "2026-12-01T13:52:57-03:00",
+            "versao": 0,
+            "nova_intimacao": false,
+            "analise_atual": false,
+            "tem_coleta": false,
+            "resumo": null,
+            "arquivos": [],
+            "tem_orientacao": false
+        }
+    ],
+    "listas": {
+        "projudi": {
+            "atualizando": false,
+            "atualizado_em": "2026-12-01T13:52:57-03:00",
+            "mensagem": "2 processo(s)",
+            "avisos": [],
+            "total": 2,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "eproc": {
+            "atualizando": false,
+            "atualizado_em": "2026-12-01T13:52:57-03:00",
+            "mensagem": "1 processo(s)",
+            "avisos": [],
+            "total": 1,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null,
+                "ultimo_login": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "eproc_tjsc": {
+            "atualizando": false,
+            "atualizado_em": null,
+            "mensagem": null,
+            "avisos": [],
+            "total": 0,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null,
+                "ultimo_login": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "eproc_tjrs": {
+            "atualizando": false,
+            "atualizado_em": null,
+            "mensagem": null,
+            "avisos": [],
+            "total": 0,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null,
+                "ultimo_login": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "eproc_jfpr": {
+            "atualizando": false,
+            "atualizado_em": null,
+            "mensagem": null,
+            "avisos": [],
+            "total": 0,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null,
+                "ultimo_login": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "eproc_jfsc": {
+            "atualizando": false,
+            "atualizado_em": null,
+            "mensagem": null,
+            "avisos": [],
+            "total": 0,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null,
+                "ultimo_login": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "eproc_jfrs": {
+            "atualizando": false,
+            "atualizado_em": null,
+            "mensagem": null,
+            "avisos": [],
+            "total": 0,
+            "fila": 0,
+            "navegador": {
+                "configurado": false,
+                "totp": false,
+                "url_login": "",
+                "aberto": false,
+                "logado": null,
+                "mensagem": "",
+                "ocupado": false,
+                "suspenso": null,
+                "ultimo_login": null
+            },
+            "auto": {
+                "intervalo": 30,
+                "janela": "06:00–22:00",
+                "proxima_auto": null,
+                "motivo": "sem_cadastro",
+                "falhas": 0
+            }
+        },
+        "analise": {
+            "fila": 0
+        }
+    },
+    "eu": {
+        "id": 1,
+        "nome": "Usuária Demonstração",
+        "login": "demo",
+        "admin": true
+    }
+}

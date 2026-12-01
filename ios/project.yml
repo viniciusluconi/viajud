@@ -1,0 +1,75 @@
+name: Viajud
+options:
+  bundleIdPrefix: com.viniciusluconi
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: pt-BR
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+targets:
+  Viajud:
+    type: application
+    platform: iOS
+    sources:
+      - path: Viajud
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.viniciusluconi.viajud
+        PRODUCT_NAME: Viajud
+        INFOPLIST_FILE: Viajud/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ENABLE_PREVIEWS: YES
+  ViajudTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ViajudTests
+    dependencies:
+      - target: Viajud
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.viniciusluconi.viajud.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Viajud.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Viajud"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  ViajudUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ViajudUITests
+    dependencies:
+      - target: Viajud
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.viniciusluconi.viajud.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Viajud
+schemes:
+  Viajud:
+    build:
+      targets:
+        Viajud: all
+        ViajudTests: [test]
+        ViajudUITests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: true
+      coverageTargets:
+        - Viajud
+      targets:
+        - ViajudTests
+        - ViajudUITests
+    archive:
+      config: Release

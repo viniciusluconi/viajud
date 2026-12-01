@@ -1,0 +1,121 @@
+{
+    "id": 1,
+    "sistema": "projudi",
+    "numero": "0001234-56.2024.8.16.0021",
+    "intimacoes": [
+        {
+            "evento": "Despacho - intimar a parte autora para dar andamento",
+            "data_envio": "10/11/2026",
+            "ultimo_dia_ciencia": "20/11/2026",
+            "destino": "Empresa Exemplo Ltda.",
+            "linhas": [
+                "Empresa Exemplo Ltda. x Fulano de Tal",
+                "1º Juizado Especial Cível de Curitiba"
+            ]
+        }
+    ],
+    "somente_lista": false,
+    "somente_leitura": false,
+    "presente": true,
+    "status": "concluido",
+    "mensagem": "Peça gerada.",
+    "estado_protocolo": null,
+    "protocolo": null,
+    "mensagem_protocolo": null,
+    "ciencia_protocolo": false,
+    "tem_protocolo_incerto": false,
+    "prazo_correndo": false,
+    "tem_renuncia_incerta": false,
+    "pode_renunciar": false,
+    "estado_renuncia": null,
+    "mensagem_renuncia": "",
+    "recibos_renuncia": [],
+    "renuncia_atos": [
+        {
+            "chave": "9f0f3a686d8d5eb706f864c947d8a6676c0fb02d0fe09205291cc1813380a253",
+            "estado": null,
+            "recibo": null,
+            "mensagem": "",
+            "pode": false,
+            "motivo": "A coleta não identificou o ato, a postagem e o destinatário de cada intimação."
+        }
+    ],
+    "renuncia_na_versao": false,
+    "bloqueado_por": null,
+    "bloqueado_nome": null,
+    "bloqueado_em": null,
+    "visto_em": "2026-12-01T13:52:57-03:00",
+    "atualizado_em": "2026-12-01T13:52:57-03:00",
+    "versao": 1,
+    "nova_intimacao": false,
+    "analise_atual": true,
+    "tem_coleta": false,
+    "resumo": {
+        "providencia": "Peticionar requerendo a pesquisa de endereço pelo SISBAJUD.",
+        "cliente": "Empresa Exemplo Ltda.",
+        "gerar_peca": true,
+        "depende_do_cliente": false,
+        "tem_mensagem_cliente": true,
+        "tem_regra_sugerida": false,
+        "termo": "27/11/2026"
+    },
+    "arquivos": [
+        {
+            "tipo": "peca_pdf",
+            "rotulo": "Peça (.pdf)",
+            "nome": "Petição 0001234-56.2024.8.16.0021.pdf",
+            "caminho": "Peças/Petição 0001234-56.2024.8.16.0021.pdf"
+        }
+    ],
+    "tem_orientacao": false,
+    "orientacao": "",
+    "resultado": {
+        "providencia": "Peticionar requerendo a pesquisa de endereço pelo SISBAJUD.",
+        "justificativa": "O despacho intimou a parte autora para dar andamento ao feito no prazo de 5 dias.",
+        "cliente": "Empresa Exemplo Ltda.",
+        "polo_cliente": "autora",
+        "parte_contraria": "Fulano de Tal",
+        "fase": "Cumprimento de sentença",
+        "gerar_peca": true,
+        "depende_do_cliente": false,
+        "prazo": {
+            "termo_final_estimado": "27/11/2026"
+        },
+        "documentos_anexar": [
+            "Demonstrativo de cálculo atualizado"
+        ],
+        "riscos": [
+            "Extinção por abandono se não houver manifestação."
+        ],
+        "observacoes": [
+            "Confirmar o prazo no sistema."
+        ],
+        "mensagem_cliente": "Olá! Peticionamos no seu processo pedindo a busca de endereço do devedor."
+    },
+    "assinatura": "ddc753a4a240c3fa",
+    "protocolos": [],
+    "renuncias": [],
+    "certificado": null,
+    "tipos_documento": {
+        "alvara": "PETIÇÃO - REQUERIMENTO DE ALVARÁ DE LEVANTAMENTO DE VALORES",
+        "cancelamento_audiencia": "PETIÇÃO - SOLICITAÇÃO DE CANCELAMENTO DE AUDIÊNCIA",
+        "manifestacao": "PETIÇÃO - MANIFESTAÇÃO DA PARTE"
+    },
+    "tipo_sugerido": "manifestacao",
+    "versoes": [
+        {
+            "versao": 1,
+            "adendo": "",
+            "criado_em": "2026-12-01T13:52:57-03:00",
+            "arquivos": [
+                {
+                    "tipo": "peca_pdf",
+                    "rotulo": "Peça (.pdf)",
+                    "nome": "Petição 0001234-56.2024.8.16.0021.pdf",
+                    "caminho": "Peças/Petição 0001234-56.2024.8.16.0021.pdf"
+                }
+            ],
+            "usuario": "Usuária Demonstração"
+        }
+    ]
+}

@@ -1,0 +1,10 @@
+{
+    "tem_usuario": true,
+    "usuario": {
+        "id": 1,
+        "nome": "Usuária Demonstração",
+        "login": "demo",
+        "admin": true
+    },
+    "versao": "2.21.6"
+}
