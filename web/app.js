@@ -2165,8 +2165,9 @@ function renderProcesso(d) {
   const conteudo = $('#proc-conteudo');
   if (!conteudo.dataset.montado) {
     conteudo.dataset.montado = '1';
-    conteudo.innerHTML = `<header class="proc-cab" id="proc-cab"></header><div class="proc-alertas" id="proc-alertas"></div>
-      <div id="proc-abas"></div>${Object.keys(ABAS_PROCESSO).map(c =>
+    // Dados do processo, avisos e abas ficam presos no topo enquanto a página rola (CSS .proc-fixo).
+    conteudo.innerHTML = `<div class="proc-fixo"><header class="proc-cab" id="proc-cab"></header><div class="proc-alertas" id="proc-alertas"></div>
+      <div id="proc-abas"></div></div>${Object.keys(ABAS_PROCESSO).map(c =>
         `<section class="proc-painel" role="tabpanel" id="proc-aba-painel-${c}" tabindex="-1" hidden></section>`).join('')}`;
   }
   const podeEditar = (!d.bloqueado_por || d.bloqueado_por === S.eu.id) && !ANDAMENTO.has(d.status);

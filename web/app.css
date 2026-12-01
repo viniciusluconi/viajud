@@ -727,6 +727,15 @@ ul.lista li + li { margin-top: 2px; }
 .proc-acoes .mais-acoes { min-height: var(--altura-controle); padding-inline: 10px 8px; font-size: 14px; }
 .proc-acoes .cadeado { width: var(--altura-controle); min-height: var(--altura-controle); }
 .proc-acoes .cadeado .icone-mdi { font-size: 16px; }
+/* Cabeçalho do processo e abas presos ao topo da área de rolagem (no computador; no celular ocupariam a tela). */
+@media (min-width: 761px) {
+  .proc-fixo { position: sticky; top: 0; z-index: 5; margin-top: -12px; padding-top: 12px; background: var(--background); }
+  .proc-fixo > #proc-abas .abas { margin-bottom: 0; }
+  .proc-fixo::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; pointer-events: none;
+    background: linear-gradient(var(--background), transparent); }
+  .proc-fixo + .proc-painel, .proc-fixo ~ .proc-painel { padding-top: 12px; }
+  .area-rolagem:has(.proc-fixo) { scroll-padding-top: 220px; }
+}
 .proc-alertas { display: grid; gap: 6px; margin-bottom: 12px; }
 .proc-alertas:empty { display: none; }
 .proc-alertas .alerta { margin: 0; }
@@ -1268,15 +1277,17 @@ a.chat-anexo:hover { background: var(--muted); }
 .chat.vazio .chat-coluna { justify-content: center; }
 .chat.vazio .chat-mensagens { flex: none; padding-bottom: 20px; }
 .chat.vazio .chat-pe { position: static; background: none; }
-.chat:not(.vazio) .chat-sugestoes { display: none; }
 .chat-vazio { display: grid; gap: 8px; justify-items: center; text-align: center; }
 .chat-vazio h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -.01em; }
 .chat-vazio h2 .icone-mdi { color: var(--texto-primario); font-size: 26px; }
 .chat-vazio p { max-width: 520px; margin: 0; color: var(--muted-foreground); }
-.chat-sugestoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 6px; }
-.chat-sugestao { height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--background);
-  color: var(--muted-foreground); font-size: 13px; }
+/* Sugestões: botões pequenos numa linha logo acima da caixa de mensagem, sempre à vista (rolam de lado se faltar espaço). */
+.chat-sugestoes { display: flex; gap: 6px; padding: 0 2px 8px; overflow-x: auto; scrollbar-width: none; }
+.chat-sugestoes::-webkit-scrollbar { display: none; }
+.chat-sugestao { flex: none; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--background); color: var(--muted-foreground); font-size: 12.5px; white-space: nowrap; }
 .chat-sugestao:hover { background: var(--muted); color: var(--foreground); }
+.chat-sugestao:disabled { opacity: .5; pointer-events: none; }
 
 /* Proposta de peça */
 .chat-proposta { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px;
@@ -1298,4 +1309,5 @@ a.chat-anexo:hover { background: var(--muted); }
   .chat-coluna { min-height: calc(100dvh - var(--altura-cabecalho) - 260px); }
   .chat-msg.usuario { max-width: 92%; }
   .chat-rodape { display: none; }
+  .chat-sugestoes { mask-image: linear-gradient(to right, #000 85%, transparent); padding-right: 24px; }
 }

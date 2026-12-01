@@ -4,8 +4,13 @@
 
 const CHAT = { pid: null, processo: null, conversas: [], atual: null, fonte: null, viva: null, pendentes: [],
   enviando: 0, disponivel: true, motivo: '', abertos: new Set() };
-const SUGESTOES_CHAT = ['Resuma o processo e a situação atual', 'O que a última intimação determina e qual é o prazo?',
-  'Quais são os riscos e as alternativas neste caso?'];
+// Rótulo curto no botão; a pergunta completa é a mensagem enviada.
+const SUGESTOES_CHAT = [
+  ['Resumo do processo', 'Resuma o processo e a situação atual.'],
+  ['Prazo da intimação', 'O que a última intimação determina e qual é o prazo?'],
+  ['Riscos e alternativas', 'Quais são os riscos e as alternativas neste caso?'],
+  ['Propor a peça', 'Proponha a peça adequada para a intimação pendente.'],
+];
 
 // ------------------------------------------------------------------ Markdown simples (texto já escapado)
 function mdInline(s) {
@@ -79,6 +84,8 @@ function montarChat(painel, d) {
       <div class="alerta" id="chat-aviso" hidden></div>
       <div class="chat-mensagens" id="chat-mensagens" role="log" aria-live="polite" aria-label="Mensagens da conversa"></div>
       <div class="chat-pe">
+        <div class="chat-sugestoes" id="chat-sugestoes" role="group" aria-label="Sugestões">${SUGESTOES_CHAT.map(([rotulo, texto]) =>
+          `<button type="button" class="chat-sugestao" data-chat-sugestao="${esc(texto)}" title="${esc(texto)}">${esc(rotulo)}</button>`).join('')}</div>
         <form class="chat-compositor" id="chat-form">
           <div class="chat-pendentes" id="chat-pendentes"></div>
           <div class="chat-linha">
@@ -91,7 +98,6 @@ function montarChat(painel, d) {
         </form>
         <p class="chat-rodape">Só você vê esta conversa. A IA pode errar: confira nos autos.</p>
       </div>
-      <div class="chat-sugestoes" id="chat-sugestoes">${SUGESTOES_CHAT.map(s => `<button type="button" class="chat-sugestao" data-chat-sugestao="${esc(s)}">${esc(s)}</button>`).join('')}</div>
     </div></div>`;
   ligarChat(painel);
   carregarConversasChat();
@@ -185,6 +191,7 @@ function estadoComposicao() {
   $('#chat-parar').hidden = !ocupado;
   $('#chat-enviar').hidden = ocupado;
   $('#chat-texto').disabled = !CHAT.disponivel;
+  $$('[data-chat-sugestao]').forEach(b => { b.disabled = ocupado || !CHAT.disponivel; });
   $('[data-chat-nova]').hidden = !CHAT.atual;
   const aviso = $('#chat-aviso');
   aviso.hidden = CHAT.disponivel;
