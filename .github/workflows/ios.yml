@@ -15,6 +15,11 @@ on:
       - "requirements.txt"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
+    inputs:
+      maquina:
+        description: "Imagem do macOS (ex.: macos-15 quando o macos-26 está sem máquinas disponíveis)"
+        required: false
+        default: "macos-26"
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -23,7 +28,7 @@ concurrency:
 jobs:
   testes:
     name: Testes de unidade e de interface (simulador)
-    runs-on: macos-26
+    runs-on: ${{ inputs.maquina || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
