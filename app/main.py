@@ -17,7 +17,8 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import VERSAO, agenda, analise, aprendizado, auth, calculo, certificado, chat, codex, cripto, db, gerador, indices
+from . import VERSAO, agenda, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
+from . import indices
 from . import eproc, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, sistemas
 from .config import DIAGNOSTICO, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc, origens_da_mesa
 
@@ -37,6 +38,7 @@ PADROES = {
     "projudi_sociedade": "1", "indice_padrao": "ipca15", "metodo_correcao": "pro_rata",
     "demonstrativo_modo": "ambos", "usar_json_schema": "1",
     "chat_simultaneos": "2", "chat_timeout_min": "10",       # chat de IA: respostas ao mesmo tempo e tempo limite
+    "chat_consultas_hora": "30",                             # consultas do chat ao tribunal, por hora e por sistema
     # Atualização automática das listas de intimações (agenda.py): intervalo em minutos (0 desliga) e horário.
     "lista_auto_min": str(agenda.PADRAO_MIN), "lista_auto_inicio": agenda.INICIO_PADRAO, "lista_auto_fim": agenda.FIM_PADRAO,
 }
@@ -65,6 +67,7 @@ def _inicio():
     pipeline.iniciar()
     agenda.iniciar()
     indices.iniciar_atualizacao_automatica()
+    busca.sincronizar_em_segundo_plano()          # índice da busca do chat: indexa o que mudou desde a última vez
 
 
 @app.middleware("http")
@@ -538,13 +541,38 @@ def chat_disponivel(u=Depends(usuario)):
 
 
 @app.get("/api/chat/conversas")
-def chat_conversas(processo: int, u=Depends(usuario)):
-    return {"conversas": chat.listar(u, processo), **chat.disponibilidade()}
+def chat_conversas(processo: int | None = None, todas: bool = False, u=Depends(usuario)):
+    """Conversas do processo; sem processo, as do chat geral; com `todas`, todas as do usuário."""
+    return {"conversas": chat.listar(u, processo, todas), **chat.disponibilidade()}
 
 
 @app.post("/api/chat/conversas")
-def chat_criar(processo_id: int = Body(embed=True), u=Depends(usuario)):
+def chat_criar(processo_id: int | None = Body(None, embed=True), u=Depends(usuario)):
     return _chat(chat.criar, u, processo_id)
+
+
+@app.patch("/api/chat/conversas/{cid}")
+def chat_renomear(cid: int, titulo: str = Body(embed=True), u=Depends(usuario)):
+    return _chat(chat.renomear, cid, u, titulo)
+
+
+@app.get("/api/chat/mencoes")
+def chat_mencoes(q: str = "", u=Depends(usuario)):
+    return {"itens": busca.mencoes(q[:100])}
+
+
+@app.get("/api/chat/resumo")
+def chat_resumo(u=Depends(usuario)):
+    return busca.resumo_do_dia()
+
+
+@app.post("/api/chat/interno/{acao}")
+def chat_interno(acao: str, request: Request, dados: dict = Body(default_factory=dict)):
+    """Ferramentas do chat que precisam do servidor (consulta ao tribunal): só da própria máquina e com o token da
+    resposta em andamento (chat.interno)."""
+    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Pedido recusado.")
+    return _chat(chat.interno, request.headers.get("x-viajud-chat", ""), acao, dados)
 
 
 @app.get("/api/chat/conversas/{cid}")
@@ -580,9 +608,11 @@ def chat_remover_anexo(cid: int, aid: int, u=Depends(usuario)):
 
 
 @app.post("/api/chat/conversas/{cid}/mensagens", status_code=202)
-def chat_enviar(cid: int, texto: str = Body("", embed=True), anexos: list[int] = Body([], embed=True),
-                u=Depends(usuario)):
-    return _chat(chat.enviar, cid, u, texto, anexos)
+def chat_enviar(cid: int, request: Request, texto: str = Body("", embed=True), anexos: list[int] = Body([], embed=True),
+                mencoes: list[dict] = Body([], embed=True), u=Depends(usuario)):
+    servidor = request.scope.get("server") or ("127.0.0.1", 8765)
+    base = f"http://{'127.0.0.1' if servidor[0] in ('0.0.0.0', '::', None) else servidor[0]}:{servidor[1]}"
+    return _chat(chat.enviar, cid, u, texto, anexos, mencoes, base)
 
 
 @app.get("/api/chat/conversas/{cid}/eventos")

@@ -1659,6 +1659,18 @@ class Navegador:
             pacote.setdefault("avisos", []).extend(self._descrever_bloqueios(r["avisos_guarda"]))
         return pacote
 
+    def _buscar(self, numero, opcoes=None):
+        """Processo fora da lista de intimações (eproc): abre pela pesquisa rápida do cabeçalho e lê os andamentos,
+        com a mesma guarda da coleta. Usado pelas consultas do chat (consulta_tribunal.py)."""
+        if not self.eproc:
+            raise ErroSistema("A pesquisa pelo número está disponível somente no eproc.")
+        self._preparar()
+        r = self._comando({"cmd": "buscar", "numero": numero, "opcoes": opcoes or {}})
+        pacote = r.get("pacote") or {}
+        if r.get("avisos_guarda"):
+            pacote.setdefault("avisos", []).extend(self._descrever_bloqueios(r["avisos_guarda"]))
+        return pacote
+
     def _exportar(self, processo, opcoes=None):
         """Exportação completa pelo próprio sistema (Projudi: Exportar Processo › Tudo; eproc: Download Completo).
 

@@ -1,7 +1,8 @@
 """Servidor Viajud de demonstração para os testes de ponta a ponta do app iOS.
 
 Sobe o servidor real (app.main) com dados temporários, um usuário e processos de exemplo (um com a peça pronta em
-PDF), sem acessar os tribunais nem a IA. O simulador do iOS acessa pelo endereço http://127.0.0.1:8765.
+PDF), sem acessar os tribunais nem a IA: o chat responde pelo `claude` falso de testes/. O simulador do iOS acessa
+pelo endereço http://127.0.0.1:8765.
 
 Uso (na raiz do repositório):  python3 ios/ci/servidor_demo.py [--porta 8765]
 Usuário: demo / senha: demo1234
@@ -31,6 +32,10 @@ NUMERO_EPROC = "5001234-11.2025.8.16.0014"
 
 def semear():
     db.iniciar()
+    # Chat de IA sem IA real: o `claude` falso dos testes do servidor (testes/claude_falso.py, que passa para
+    # testes/chat_falso.py no modo stream-json). O servidor chama um caminho .py com o próprio Python
+    # (analise.programa), então não depende do shebang nem da permissão de execução.
+    db.cfg_gravar("claude_caminho", str(RAIZ / "testes" / "claude_falso.py"))
     if auth.existe_usuario():
         return
     auth.criar_usuario("Usuária Demonstração", LOGIN, SENHA, admin=True)

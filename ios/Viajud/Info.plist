@@ -26,6 +26,12 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O microfone é usado para ditar mensagens no chat. O áudio é transcrito no próprio iPhone e não é enviado para nenhum servidor.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>O reconhecimento de fala transforma o que você dita em texto no chat. A transcrição é feita no próprio iPhone e o áudio não é enviado para nenhum servidor.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A câmera é usada para escanear documentos e anexá-los às conversas do chat, enviados ao servidor do seu escritório.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -137,6 +137,7 @@ def main_teste():
         assert [m["papel"] for m in d["mensagens"]] == ["usuario", "assistente"]
         assert db.um("SELECT sessao FROM conversas WHERE id=?", (cid,))["sessao"] == "sessao-chat-1"
         assert not list(chat.PASTA_CHAT.glob("*.json")), "a configuração MCP temporária deveria ter sido apagada"
+        assert eventos(c, cid, 999)[-1]["tipo"] == "fim"          # reconexão depois do fim não fica presa
 
         # ---- pedido de peça: a geração começa na hora, pela mesma função do botão das intimações
         evs, msg = conversar(c, cid, "PROPOR a peça com o comprovante.txt")
@@ -225,6 +226,108 @@ def main_teste():
         resposta = json.loads(saida.splitlines()[0])["result"]
         assert not resposta.get("isError"), resposta
         assert json.loads(resposta["content"][0]["text"])["total"] > 5000
+
+        # ---- documento dos autos pela ferramenta (chat do processo)
+        _, msg = conversar(c, cid, "LER a sentença")
+        assert "Julgo procedente" in texto_de(msg), texto_de(msg)
+
+        # ---- chat geral: conversas sem processo, privadas, com nome editável
+        assert c.get("/api/chat/conversas").json()["conversas"] == []
+        geral = c.post("/api/chat/conversas", json={"processo_id": None}, headers=H).json()
+        gid = geral["id"]
+        assert geral["processo_id"] is None and geral["numero"] is None
+        assert [x["id"] for x in c.get("/api/chat/conversas").json()["conversas"]] == [gid]
+        assert c2.get("/api/chat/conversas").json()["conversas"] == []
+        assert c2.patch(f"/api/chat/conversas/{gid}", json={"titulo": "x"}, headers=H).status_code == 404
+        r = c.patch(f"/api/chat/conversas/{gid}", json={"titulo": "  Prazos   da semana "}, headers=H)
+        assert r.json()["titulo"] == "Prazos da semana", r.text
+        assert c.patch(f"/api/chat/conversas/{gid}", json={"titulo": "  "}, headers=H).status_code == 400
+        todas = c.get("/api/chat/conversas?todas=1").json()["conversas"]
+        assert {x["id"] for x in todas} == {cid, gid}, todas
+        assert next(x for x in todas if x["id"] == cid)["numero"] == NUMERO
+
+        # ---- menções: número com e sem máscara, partes sem acento; sistema só se cadastrado
+        assert [i["id"] for i in c.get("/api/chat/mencoes?q=0001234").json()["itens"]] == [pid]
+        assert [i["id"] for i in c.get("/api/chat/mencoes?q=00012345620248160021").json()["itens"]] == [pid]
+        itens = c.get("/api/chat/mencoes?q=empresa exemplo").json()["itens"]
+        assert itens and itens[0] == {"tipo": "processo", "id": pid, "rotulo": NUMERO, "sistema": "projudi",
+                                      "detalhe": itens[0]["detalhe"]}, itens
+        assert c.get("/api/chat/mencoes?q=inexistentexyz").json()["itens"] == []
+        assert not [i for i in c.get("/api/chat/mencoes?q=projudi").json()["itens"] if i["tipo"] == "sistema"]
+        resumo = c.get("/api/chat/resumo").json()
+        assert set(resumo) >= {"data", "novas", "prazos", "prontas"}, resumo
+
+        # ---- busca no texto dos documentos coletados (sem acento) e resumo do dia, pelas ferramentas do chat geral
+        evs, msg = conversar(c, gid, "BUSCAR:PROCEDENTE e o RESUMO")
+        assert f"Encontrei: {NUMERO}." in texto_de(msg) and "Hoje:" in texto_de(msg), texto_de(msg)
+        rotulos = [e["parte"]["texto"] for e in evs if e["tipo"] == "atividade"]
+        assert rotulos == ["Buscando “PROCEDENTE” no escritório", "Listando as intimações", "Vendo o resumo do dia"], rotulos
+        ch = chamadas()[-1]
+        assert "CHAT GERAL DO ESCRITÓRIO" in ch["args"][ch["args"].index("--append-system-prompt") + 1]
+        assert "# Contexto da conversa: chat geral do escritório" in ch["prompt"]
+        assert db.um("SELECT titulo FROM conversas WHERE id=?", (gid,))["titulo"] == "Prazos da semana"
+
+        # ---- peça pelo chat geral: só para processo citado com @
+        _, msg = conversar(c, gid, f"PECA_GERAL do processo id {pid} no Viajud")
+        peca = next(p for p in msg["partes"] if p["tipo"] == "peca")
+        assert peca["estado"] == "erro" and "citado com @" in peca["erro"], peca
+        r = c.post(f"/api/chat/conversas/{gid}/mensagens", headers=H, json={
+            "texto": f"PECA_GERAL para @{NUMERO}", "mencoes": [{"tipo": "processo", "id": pid},
+                                                              {"tipo": "processo", "id": 999},
+                                                              {"tipo": "sistema", "id": "projudi"},
+                                                              {"tipo": "sistema", "id": "inexistente"}]})
+        assert r.status_code == 202, r.text
+        citadas = [p for p in r.json()["mensagem"]["partes"] if p["tipo"] == "mencao"]
+        assert citadas == [{"tipo": "mencao", "alvo": "processo", "id": pid, "rotulo": NUMERO},
+                           {"tipo": "mencao", "alvo": "sistema", "id": "projudi", "rotulo": "Projudi (TJPR)"}], citadas
+        msg = eventos(c, gid)[-1]["mensagem"]
+        ch = chamadas()[-1]
+        assert "## Itens citados com @ nesta mensagem" in ch["prompt"] and str(pasta) in ch["prompt"], ch["prompt"]
+        assert str(pasta) in [ch["args"][i + 1] for i, a in enumerate(ch["args"]) if a == "--add-dir"]
+        peca = next(p for p in msg["partes"] if p["tipo"] == "peca")
+        assert peca["estado"] == "gerando" and peca["processo_id"] == pid and peca["numero"] == NUMERO, peca
+        assert peca["modo"] == "nova_versao" and peca["versao_esperada"] == 4, peca
+        d = esperar(c, pid)
+        assert d["status"] == "concluido" and d["versao"] == 4, d["mensagem"]
+        conversar(c, gid, "E então?")
+        assert f"A versão 4 da peça do processo {NUMERO} foi gerada" in chamadas()[-1]["prompt"]
+
+        # ---- rota interna das ferramentas do tribunal: só da própria máquina, com o token da resposta em andamento
+        assert c.post("/api/chat/interno/consultar_tribunal", json={}, headers={**H, "X-Viajud-Chat": "x"}).status_code == 403
+        eu = db.um("SELECT * FROM usuarios WHERE login='vini'")
+        turno = chat.Turno(gid, db.um("SELECT * FROM conversas WHERE id=?", (gid,)), eu, "http://127.0.0.1:1")
+        chat.TURNOS[gid] = turno
+        try:
+            for token in ("", "errado"):
+                try:
+                    chat.interno(token, "baixar_autos", {"processo": str(pid)})
+                except chat.Erro as e:
+                    assert e.status == 403
+                else:
+                    raise AssertionError("token inválido aceito")
+            db.executar("UPDATE processos SET assinatura_gerada=assinatura WHERE id=?", (pid,))   # peça da intimação atual
+            try:
+                chat.interno(turno.token, "baixar_autos", {"processo": NUMERO})
+            except chat.Erro as e:
+                assert "peça pronta" in str(e), e
+            else:
+                raise AssertionError("baixar os autos tiraria a peça pronta do protocolo")
+            try:
+                chat.interno(turno.token, "consultar_tribunal", {"processo": NUMERO})
+            except chat.Erro as e:
+                assert "não tem usuário e senha cadastrados" in str(e), e
+            else:
+                raise AssertionError("consulta sem cadastro do sistema")
+            try:
+                chat.interno(turno.token, "consultar_tribunal", {"processo": "0009999-11.2025.8.16.0001"})
+            except chat.Erro as e:
+                assert "informe o sistema" in str(e), e
+            else:
+                raise AssertionError("processo fora do Viajud sem sistema")
+        finally:
+            chat.TURNOS.pop(gid, None)
+        assert db.todos("SELECT * FROM consultas_tribunal") == []
+        assert c.delete(f"/api/chat/conversas/{gid}", headers=H).is_success
 
         # ---- apagar
         assert c2.delete(f"/api/chat/conversas/{cid}", headers=H).status_code == 404

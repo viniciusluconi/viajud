@@ -59,7 +59,9 @@ const visaoDaMesa = (v) => v === TODAS || MESAS.includes(v);
 const TRIBUNAIS = [...new Set(MESAS.map(s => SISTEMAS_INFO[s].tribunal))].map(nome =>
   ({ chave: nome.toLowerCase(), nome, sistemas: MESAS.filter(s => SISTEMAS_INFO[s].tribunal === nome) }));
 const TELA_ESTREITA = window.matchMedia('(max-width: 760px)');
+// O Chat (chat.js, carregado depois) é a página inicial.
 const MODULOS = {
+  chat: ['Chat', 'chat', () => paginaChat()],
   intimacoes: ['Intimações', 'email-outline', paginaIntimacoes],
   calculos: ['Cálculos', 'calculator-variant-outline', paginaCalculos],
   aprendizado: ['Aprendizado', 'book-open-page-variant-outline', paginaAprendizado],
@@ -69,6 +71,8 @@ const MODULOS = {
 const PAGINAS = { ...MODULOS, perfil: ['Meu perfil', 'account-circle-outline', paginaPerfil] };
 // Seções que aparecem na lista suspensa de cada módulo do menu principal.
 const SUBMENUS = {
+  // Chat: nova conversa e as conversas recentes do chat geral (chat.js atualiza a lista).
+  chat: () => (typeof submenuChat === 'function' ? submenuChat() : []),
   intimacoes: () => [{ chave: TODAS, nome: 'Todas', extra: `<span class="cont" id="cont-${TODAS}"></span>` },
     ...TRIBUNAIS.map(({ chave, nome, sistemas }) => {
       const item = (s, rotulo) => ({ chave: s, nome: rotulo, extra: `<span class="cont" id="cont-${s}"></span>` });
@@ -478,7 +482,7 @@ function painelNavegacao() {
     const item = `<a href="#${id}" data-p="${id}" class="item-nav" title="${titulo}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span></a>`;
     if (!SUBMENUS[id]) return `<div class="no-nav"><div class="linha-nav">${item}</div></div>`;
     const link = ({ chave, nome, extra = '' }) =>
-      `<div class="linha-nav"><a href="#${id}/${chave}" data-sub="${chave}" class="item-nav"><span class="rotulo-nav">${nome}</span>${extra}</a></div>`;
+      `<div class="linha-nav"><a href="#${id}/${chave}" data-sub="${chave}" class="item-nav"><span class="rotulo-nav">${esc(nome)}</span>${extra}</a></div>`;
     const itens = SUBMENUS[id]().map((sub) => {
       if (!sub.filhos) return link(sub);
       const chave = `${id}/${sub.chave}`;
@@ -535,8 +539,8 @@ document.addEventListener('keydown', (e) => {
 
 // O caminho da página atual, do módulo à seção: "Intimações › TJPR › Projudi", "Intimações › Processo 0001…".
 function trilhaEndereco() {
-  let [p, area] = (location.hash || '#intimacoes').slice(1).split('/');
-  const pagina = p === 'processo' ? 'intimacoes' : Object.hasOwn(PAGINAS, p) ? p : 'intimacoes';
+  let [p, area] = (location.hash || '#chat').slice(1).split('/');
+  const pagina = p === 'processo' ? 'intimacoes' : Object.hasOwn(PAGINAS, p) ? p : 'chat';
   // Sem a seção no endereço, a página abre a última usada (o tribunal da mesa, a área das configurações).
   if (!area && pagina === p) area = { intimacoes: S.sistema, configuracoes: S.abaConfig }[p];
   const [nome, simbolo] = PAGINAS[pagina];
@@ -742,6 +746,7 @@ async function iniciar() {
   S.eu = e.usuario;
   montarCasca();
   rota();
+  if (typeof carregarRecentesChat === 'function') carregarRecentesChat();      // conversas recentes no menu
   pedirAtualizacaoAuto();          // app aberto, recarregado ou logo depois do login: a lista do tribunal em dia
 }
 
@@ -899,7 +904,8 @@ function marcarModulo(id) {
 function marcarSubmenus() {
   // Numa área filha (um tribunal), quem fica destacado no menu é a área mãe (Tribunais).
   const config = S.pagina === 'configuracoes' && (areaConfig(S.abaConfig)?.pai || S.abaConfig);
-  const atual = { intimacoes: S.pagina === 'intimacoes' && S.sistema, configuracoes: config };
+  const atual = { intimacoes: S.pagina === 'intimacoes' && S.sistema, configuracoes: config,
+    chat: S.pagina === 'chat' && (S.chatArea || 'nova') };
   for (const [id, chave] of Object.entries(atual)) {
     $$(`#submenu-${id} [data-sub]`).forEach((a) => {
       if (a.dataset.sub === chave) a.setAttribute('aria-current', 'page');
@@ -918,8 +924,8 @@ function marcarSubmenus() {
 function rota() {
   fecharMenuAcoes();
   $$('dialog[open]').forEach(d => d.close());
-  // Sem endereço (ao abrir o app ou depois do login), a página inicial é Intimações.
-  const [p, areaPedida, extra] = (location.hash || '#intimacoes').slice(1).split('/');
+  // Sem endereço (ao abrir o app ou depois do login), a página inicial é o Chat.
+  const [p, areaPedida, extra] = (location.hash || '#chat').slice(1).split('/');
   const area = p === 'configuracoes' && !areasConfig().some(a => a.chave === areaPedida) ? 'tribunais' : areaPedida;
   const anterior = S.pagina;
   if (anterior === 'intimacoes') S.rolagemFila = rolagem().scrollTop;
@@ -940,6 +946,13 @@ function rota() {
     $('#principal').focus({ preventScroll: true });
     rolagem().scrollTo(0, 0);
     paginaProcesso(id, extra);
+    return;
+  }
+  // Chat: trocar de conversa pelo menu não redesenha a página (a resposta em andamento continua).
+  if (p === 'chat' || !Object.hasOwn(PAGINAS, p)) S.chatArea = (p === 'chat' && area) || 'nova';
+  if (p === 'chat' && anterior === 'chat' && $('#pagina-chat') && area !== 'todas') {
+    rotaChat(area);
+    marcarSubmenus();
     return;
   }
   // Troca de seção na mesma página: não redesenha a tela, para manter pesquisa, filtros e campos ainda não salvos.
@@ -969,7 +982,7 @@ function rota() {
     if (area === 'ia') S.abaIA = provedor;
   }
   fecharVisualizadores();
-  S.pagina = Object.hasOwn(PAGINAS, p) ? p : 'intimacoes';
+  S.pagina = Object.hasOwn(PAGINAS, p) ? p : 'chat';
   S.processo = S.dadosProcesso = null;
   const [nome, , abrir] = PAGINAS[S.pagina];
   marcarModulo(S.pagina);

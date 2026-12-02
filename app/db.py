@@ -75,6 +75,15 @@ CREATE TABLE IF NOT EXISTS anexos (
   mensagem_id INTEGER REFERENCES mensagens(id) ON DELETE CASCADE, nome TEXT NOT NULL, arquivo TEXT NOT NULL,
   tipo TEXT NOT NULL, tamanho INTEGER NOT NULL, paginas INTEGER NOT NULL DEFAULT 0,
   caracteres INTEGER NOT NULL DEFAULT 0, ocr INTEGER NOT NULL DEFAULT 0, criado_em TEXT NOT NULL);
+CREATE VIRTUAL TABLE IF NOT EXISTS busca USING fts5(
+  processo_id UNINDEXED, tipo UNINDEXED, ref UNINDEXED, titulo, conteudo,
+  tokenize='unicode61 remove_diacritics 2');
+CREATE TABLE IF NOT EXISTS busca_estado (processo_id INTEGER PRIMARY KEY, marca TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS consultas_tribunal (
+  id INTEGER PRIMARY KEY, usuario_id INTEGER NOT NULL, conversa_id INTEGER, processo_id INTEGER,
+  sistema TEXT NOT NULL, numero TEXT NOT NULL, tipo TEXT NOT NULL, estado TEXT NOT NULL, mensagem TEXT,
+  criado_em TEXT NOT NULL, concluido_em TEXT);
+CREATE INDEX IF NOT EXISTS consultas_tribunal_hora ON consultas_tribunal(sistema, criado_em);
 """
 
 

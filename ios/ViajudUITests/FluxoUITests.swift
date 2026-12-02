@@ -46,9 +46,17 @@ final class FluxoUITests: XCTestCase {
         app.buttons["botaoEntrar"].tap()
     }
 
+    /// Depois do login o app abre na aba Chat; as intimações ficam na segunda aba.
+    private func abrirIntimacoes() {
+        let aba = app.tabBars.buttons["Intimações"]
+        XCTAssertTrue(aba.waitForExistence(timeout: 20), "as abas não apareceram depois do login")
+        aba.tap()
+    }
+
     func testEntrarVerIntimacoesEAbrirAPeca() throws {
         conectar()
         entrar()
+        abrirIntimacoes()
 
         let linha = app.buttons["processo-\(numeroPronto)"].firstMatch
         XCTAssertTrue(linha.waitForExistence(timeout: 20), "a lista de intimações não carregou")
@@ -84,6 +92,7 @@ final class FluxoUITests: XCTestCase {
     func testFicarComOProcessoELiberar() throws {
         conectar()
         entrar()
+        abrirIntimacoes()
         let linha = app.buttons["processo-0007654-32.2025.8.16.0001"].firstMatch
         XCTAssertTrue(linha.waitForExistence(timeout: 20))
         linha.tap()
@@ -123,6 +132,7 @@ final class FluxoUITests: XCTestCase {
     func testSairVoltaAoLogin() throws {
         conectar()
         entrar()
+        abrirIntimacoes()
         XCTAssertTrue(app.buttons["processo-\(numeroPronto)"].firstMatch.waitForExistence(timeout: 20))
         app.tabBars.buttons["Perfil"].tap()
         XCTAssertTrue(app.staticTexts["nomeUsuario"].waitForExistence(timeout: 10))
@@ -136,5 +146,35 @@ final class FluxoUITests: XCTestCase {
             opcoes.element(boundBy: opcoes.count - 1).tap()
         }
         XCTAssertTrue(app.textFields["campoUsuario"].waitForExistence(timeout: 10))
+    }
+
+    /// Chat de IA: a aba abre primeiro, a mensagem vai ao servidor e a resposta chega em tempo real (SSE), escrita pelo
+    /// `claude` falso que o servidor de demonstração usa (testes/claude_falso.py).
+    func testConversarComAIANoChat() throws {
+        conectar()
+        entrar()
+        let campo = app.descendants(matching: .any)["campoMensagem"].firstMatch
+        XCTAssertTrue(campo.waitForExistence(timeout: 20), "a aba Chat não abriu depois do login")
+        let resumo = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Resumo d")).firstMatch
+        XCTAssertTrue(resumo.waitForExistence(timeout: 15), "o resumo do dia não apareceu na conversa nova")
+        foto("10-chat-inicio")
+
+        campo.tap()
+        campo.typeText("Pode me ajudar com os prazos de hoje?")
+        let enviar = app.buttons["botaoEnviar"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5))
+        enviar.tap()
+
+        let pergunta = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "prazos de hoje")).firstMatch
+        XCTAssertTrue(pergunta.waitForExistence(timeout: 15), "a mensagem enviada não apareceu na conversa")
+        let resposta = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Resposta de teste do chat")).firstMatch
+        XCTAssertTrue(resposta.waitForExistence(timeout: 90), "a resposta do assistente não apareceu")
+        XCTAssertTrue(app.buttons["botaoEnviar"].waitForExistence(timeout: 30), "a resposta não terminou (o botão Parar continua)")
+        foto("11-chat-resposta")
+
+        app.buttons["botaoConversas"].tap()
+        let conversa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "conversa-")).firstMatch
+        XCTAssertTrue(conversa.waitForExistence(timeout: 15), "a conversa não apareceu na lista de conversas")
+        foto("12-chat-conversas")
     }
 }

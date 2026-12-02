@@ -37,6 +37,11 @@ struct PrincipalView: View {
     var body: some View {
         TabView {
             NavigationStack {
+                ChatView()
+            }
+            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+
+            NavigationStack {
                 FilaView()
             }
             .tabItem { Label("Intimações", systemImage: "tray.full") }

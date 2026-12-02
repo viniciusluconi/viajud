@@ -6,6 +6,11 @@ Claude Code faz. As palavras na mensagem escolhem o roteiro:
   FERRAMENTAS  chama ver_processo, listar_documentos e ver_analise e responde com os dados recebidos
   PROPOR       chama gerar_peca (os nomes de arquivo .txt citados na mensagem vão como anexos)
   DEMORAR      começa a responder e espera (para testar o botão Parar)
+  BUSCAR:termo chama buscar e listar_intimacoes e responde com os números encontrados
+  RESUMO       chama resumo_do_dia (chat geral)
+  LER          chama ler_documento do processo citado (ou da conversa) com a referência "mov. 30.1"
+  TRIBUNAL     chama consultar_tribunal do processo citado (ou da conversa) e responde com o resultado ou o erro
+  PECA_GERAL   chama gerar_peca para o processo citado com @ (chat geral)
 --resume sessao-perdida simula a sessão que o Claude Code não encontra mais.
 Cada chamada é registrada (argumentos e mensagem) no arquivo de VIAJUD_TESTE_CHAT_LOG.
 """
@@ -22,9 +27,16 @@ def _saida(obj):
     print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
+PROCESSO_CONVERSA = {"ver_processo", "ver_analise", "ver_peca", "listar_documentos", "ler_documento", "calcular",
+                     "gerar_peca", "buscar", "listar_intimacoes", "consultar_tribunal", "baixar_autos"}
+CHAT_GERAL = {"resumo_do_dia", "abrir_processo", "listar_intimacoes", "buscar", "ver_analise", "ver_peca",
+              "listar_documentos", "ler_documento", "calcular", "consultar_tribunal", "baixar_autos", "gerar_peca"}
+
+
 class Mcp:
     def __init__(self, caminho):
         cfg = json.load(open(caminho, encoding="utf-8"))["mcpServers"]["viajud"]
+        self.geral = cfg["env"].get("VIAJUD_CHAT_PROCESSO") == "0"
         self.proc = subprocess.Popen([cfg["command"], *cfg["args"]], env=cfg["env"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, encoding="utf-8")
         self.n = 0
@@ -34,7 +46,7 @@ class Mcp:
         self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         self.proc.stdin.flush()
         nomes = {t["name"] for t in self.pedir("tools/list", {})["tools"]}
-        assert nomes == {"ver_processo", "ver_analise", "ver_peca", "listar_documentos", "calcular", "gerar_peca"}, nomes
+        assert nomes == (CHAT_GERAL if self.geral else PROCESSO_CONVERSA), nomes
 
     def pedir(self, metodo, params):
         self.n += 1
@@ -44,9 +56,9 @@ class Mcp:
         assert resposta["id"] == self.n and "error" not in resposta, resposta
         return resposta["result"]
 
-    def chamar(self, nome, entrada):
+    def chamar(self, nome, entrada, erro_ok=False):
         r = self.pedir("tools/call", {"name": nome, "arguments": entrada})
-        assert not r.get("isError"), r
+        assert erro_ok or not r.get("isError"), r
         return r["content"][0]["text"]
 
     def fechar(self):
@@ -54,11 +66,11 @@ class Mcp:
         self.proc.wait(timeout=10)
 
 
-def _ferramenta(mcp, nome, entrada):
+def _ferramenta(mcp, nome, entrada, erro_ok=False):
     uso = "toolu_" + uuid.uuid4().hex[:8]
     _saida({"type": "assistant", "message": {"id": "msg_" + uuid.uuid4().hex[:8], "role": "assistant", "content": [
         {"type": "tool_use", "id": uso, "name": "mcp__viajud__" + nome, "input": entrada}]}})
-    texto = mcp.chamar(nome, entrada)
+    texto = mcp.chamar(nome, entrada, erro_ok)
     _saida({"type": "user", "message": {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": uso, "content": texto}]}})
     return texto
@@ -82,6 +94,7 @@ def main(args):
     assert "--verbose" in args and "--strict-mcp-config" in args and "--include-partial-messages" in args, args
     assert args[args.index("--tools") + 1].startswith("Read,Glob,Grep"), args
     assert "MODO CHAT DO VIAJUD" in args[args.index("--append-system-prompt") + 1]
+    assert os.environ.get("MCP_TOOL_TIMEOUT"), "a consulta ao tribunal precisa de tempo na ferramenta"
     retomada = args[args.index("--resume") + 1] if "--resume" in args else None
     if retomada == "sessao-perdida":
         _saida({"type": "result", "subtype": "error_during_execution", "is_error": True,
@@ -107,6 +120,33 @@ def main(args):
                                             "resumo": "Pedido de inclusão no SERASAJUD", "anexos": anexos})
         assert "Pedido de geração enviado" in r, r
         partes.append("A peça está sendo gerada.")
+    citado = re.search(r"processo id (\d+) no Viajud", prompt)
+    alvo = {"processo": citado.group(1)} if citado else {}
+    busca = re.search(r"BUSCAR:(\S+)", pedido)
+    if busca:
+        r = _ferramenta(mcp, "buscar", {"texto": busca.group(1)})
+        achados = json.loads(r) if r.startswith("{") else {}
+        _ferramenta(mcp, "listar_intimacoes", {"filtro": "todas"})
+        partes.append("Encontrei: " + ", ".join(p["numero"] for p in achados.get("processos", [])) + ".")
+    if "RESUMO" in pedido:
+        r = json.loads(_ferramenta(mcp, "resumo_do_dia", {}))
+        partes.append(f"Hoje: {r['novas']['total']} nova(s), {r['prazos']['total']} prazo(s).")
+    if "LER" in pedido:
+        r = json.loads(_ferramenta(mcp, "ler_documento", {**alvo, "documento": "mov. 30.1"}))
+        partes.append(f"Li {r['documento']}: {r['texto'][:40]}")
+    if "TRIBUNAL" in pedido:
+        r = _ferramenta(mcp, "consultar_tribunal", alvo, erro_ok=True)
+        if r.startswith("Erro:"):
+            partes.append("Consulta recusada. " + r)
+        else:
+            r = json.loads(r)
+            novos = r["eventos_novos_desde_a_ultima_coleta"]
+            partes.append(f"Consulta: {r['total_de_eventos']} evento(s); novos: "
+                          f"{[e['seq'] for e in novos] if isinstance(novos, list) else novos}.")
+    if "PECA_GERAL" in pedido:
+        r = _ferramenta(mcp, "gerar_peca", {**alvo, "orientacao": "Pedir a penhora on-line pelo SISBAJUD.",
+                                            "resumo": "Pedido de penhora on-line"}, erro_ok=True)
+        partes.append("A peça está sendo gerada." if "Pedido de geração enviado" in r else r)
     mcp.fechar()
     texto = " ".join(partes) or "Resposta de teste do chat."
     _texto(texto)
