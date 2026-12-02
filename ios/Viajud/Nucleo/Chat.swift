@@ -538,16 +538,18 @@ struct BlocoChat: Identifiable, Hashable {
     static func agrupar(_ partes: [ParteChat]) -> [BlocoChat] {
         let ordenadas = partes.enumerated()
             .sorted { (ordem($0.element.tipo), $0.offset) < (ordem($1.element.tipo), $1.offset) }
-            .map { $0.element }
         var blocos: [BlocoChat] = []
         var atividades: [String] = []
+        // Posição original do último texto: dois textos que a peça separava (a IA escreveu, pediu a peça e continuou)
+        // ficam juntos depois da ordenação, mas em parágrafos separados.
+        var posicaoTexto = -2
         func fecharAtividades() {
             if !atividades.isEmpty {
                 blocos.append(BlocoChat(id: blocos.count, tipo: .atividades(atividades)))
                 atividades = []
             }
         }
-        for p in ordenadas {
+        for (posicao, p) in ordenadas {
             if p.tipo == "atividade" {
                 atividades.append(p.texto ?? "Consulta")
                 continue
@@ -568,10 +570,12 @@ struct BlocoChat: Identifiable, Hashable {
             guard let tipo else { continue }
             fecharAtividades()
             if case let .texto(t) = tipo, let ultimo = blocos.last, case let .texto(anterior) = ultimo.tipo {
-                blocos[blocos.count - 1].tipo = .texto(anterior + t)
+                let separador = posicao == posicaoTexto + 1 ? "" : "\n\n"
+                blocos[blocos.count - 1].tipo = .texto(anterior + separador + t)
             } else {
                 blocos.append(BlocoChat(id: blocos.count, tipo: tipo))
             }
+            if case .texto = tipo { posicaoTexto = posicao }
         }
         fecharAtividades()
         return blocos

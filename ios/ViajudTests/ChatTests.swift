@@ -72,6 +72,13 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(blocos[3].tipo, .aviso("Resposta interrompida."))
     }
 
+    func testTextosSeparadosPelaPecaFicamEmParagrafos() {
+        let partes = [ParteChat(tipo: "texto", texto: "Vou gerar a contestação."), ParteChat(tipo: "peca"),
+                      ParteChat(tipo: "texto", texto: "Relatório.")]
+        XCTAssertEqual(BlocoChat.agrupar(partes).map(\.tipo),
+                       [.texto("Vou gerar a contestação.\n\nRelatório."), .peca(ParteChat(tipo: "peca"))])
+    }
+
     func testRegraPropostaVemDepoisDoTexto() throws {
         let partes = try decodificar([ParteChat].self, #"""
         [{"tipo": "regra", "id": "r1", "texto": "Pedir sempre a gratuidade.", "estado": "proposta", "escopo": "Geral"},
