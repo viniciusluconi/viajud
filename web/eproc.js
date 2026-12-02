@@ -30,18 +30,23 @@ function documentoEproc(d, classificacoes, anexado, aoRemover) {
   const url = anexado ? URL.createObjectURL(anexado) : '/api/arquivos/' + d.caminho.split('/').map(encodeURIComponent).join('/') + '?ver=1';
   linha.innerHTML = `<div class="linha"><a target="_blank" rel="noopener" href="${esc(url)}">${esc(d.nome)}</a>
     ${anexado ? '<button class="btn peq" type="button" data-remover>Remover</button>' : ''}</div>
-    <div class="grade c2"><label class="campo"><span>Tipo de documento</span>
+    <div class="grade c2"><label class="campo"${anexado ? ' hidden' : ''}><span>Tipo de documento</span>
     <select required data-tipo aria-label="Tipo de ${esc(d.nome)}"></select></label>
+    ${anexado ? '<div class="campo"><span>Tipo de documento</span><span class="tag" data-tipo-fixo>OUTROS</span></div>' : ''}
     <label class="campo"><span>Sigilo</span><select data-sigilo>${opcoesEproc(classificacoes.sigilos)}</select></label></div>
-    <label class="campo" data-campo-obs hidden><span>Descrição do documento</span><input data-obs maxlength="240"></label>`;
+    <label class="campo" data-campo-obs hidden><span>Descrição do documento</span><input data-obs maxlength="240"
+      placeholder="Ex.: Comprovante de pagamento" aria-label="Descrição de ${esc(d.nome)}"></label>`;
   const tipo = $('[data-tipo]', linha), obs = $('[data-obs]', linha);
+  // Anexo do computador: sempre “OUTROS” (o nome que o eproc oferece) e com a descrição obrigatória.
+  const outros = (tipos) => tipos.find(t => /^outros\b/i.test(t.trim())) || '';
   tipo.onchange = () => {
-    obs.required = tipo.value.trim().toUpperCase() === 'OUTROS';
+    obs.required = /^outros\b/i.test(tipo.value.trim());
     $('[data-campo-obs]', linha).hidden = !obs.required;
   };
   linha.atualizarTipos = (tipos, atual = tipo.value) => {
     tipo.innerHTML = '<option value="">Selecione o tipo</option>' + opcoesEproc(tipos);
-    tipo.value = tipos.includes(atual) ? atual : '';
+    tipo.value = anexado ? outros(tipos) : tipos.includes(atual) ? atual : '';
+    if (anexado) $('[data-tipo-fixo]', linha).textContent = tipo.value || 'OUTROS (indisponível neste evento)';
     tipo.onchange();
     const sigilo = $('[data-sigilo]', linha), escolhido = sigilo.value;
     sigilo.innerHTML = opcoesEproc(classificacoes.sigilos, escolhido);
@@ -69,7 +74,8 @@ function processoEproc(i, previa, emLote, atualizarBotao) {
     <fieldset class="prazos-eproc"><legend>Prazos a encerrar</legend><div class="grade" data-prazos></div></fieldset>
     <fieldset class="prazos-eproc" data-pendentes hidden><legend>PDFs já presentes na seleção do eproc</legend><div class="grade"></div></fieldset>
     <fieldset class="prazos-eproc"><legend>Documentos para o envio</legend><div class="grade" data-documentos></div>
-    <label class="anexar-pdf">${icone('file-document-plus-outline')}Adicionar anexos em PDF<input data-adicionar type="file" accept=".pdf,application/pdf" multiple></label></fieldset>
+    <label class="anexar-pdf">${icone('file-document-plus-outline')}Adicionar outros documentos (PDF)<input data-adicionar type="file" accept=".pdf,application/pdf" multiple></label>
+    <small class="ajuda">Seguem junto com a petição, com o tipo “OUTROS” e a descrição digitada.</small></fieldset>
     ${i.previstos.length ? `<div><strong>Documentos indicados na peça</strong>${listaHtml(i.previstos)}</div>
     <label class="campo"><span>Como esses documentos serão apresentados?</span>
     <select required data-conferencia><option value="">Selecione</option>
@@ -163,7 +169,7 @@ function processoEproc(i, previa, emLote, atualizarBotao) {
         aviso('Já existe um PDF com esse nome neste processo.', 'erro');
         continue;
       }
-      area.append(documentoEproc({ nome: f.name, tipo: 'COMPROVANTES' }, classificacoes, f, () => { resumir(); incluir.focus(); }));
+      area.append(documentoEproc({ nome: f.name, tipo: 'OUTROS' }, classificacoes, f, () => { resumir(); incluir.focus(); }));
     }
     incluir.value = '';
   };

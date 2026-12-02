@@ -78,7 +78,7 @@ function inserir(d) {
   a.textContent=d.nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('_',' ');
   const vinculo=document.createElement('b');vinculo.textContent='associado ao processo '+(d.processo || 'NUMERO');
   tr.cells[2].append(a,vinculo);
-  for(const [id,val] of [['hdnDoc',d.id],['hdnTipoArquivo_'+d.id,d.tipo],['hdnSigiloArquivo_'+d.id,d.sigilo],['hdnObsArquivo_'+d.id,'']]){
+  for(const [id,val] of [['hdnDoc',d.id],['hdnTipoArquivo_'+d.id,d.tipo],['hdnSigiloArquivo_'+d.id,d.sigilo],['hdnObsArquivo_'+d.id,d.obs||'']]){
     const h=document.createElement('input'); h.type='hidden';h.id=id;h.value=val;
     if(id==='hdnDoc') h.name=id;
     tr.append(h);
@@ -97,7 +97,8 @@ el('btnEnviarArquivos').onclick=async()=>{
   for(let i=1;i<=qtd;i++){
     const file=el('fldInfDocumento'+i).querySelector('[type=file]').files[0];
     const t=el('selTipoArquivo_'+i).value,s=el('selIdSigilo_'+i).value;
-    const r=await fetch('?acao=teste_upload&caso=CASO&tipo='+t+'&sigilo='+s+'&nome='+encodeURIComponent(file.name),{method:'POST',body:file});
+    const o=encodeURIComponent(el('txtObservacao_'+i).value);
+    const r=await fetch('?acao=teste_upload&caso=CASO&tipo='+t+'&sigilo='+s+'&obs='+o+'&nome='+encodeURIComponent(file.name),{method:'POST',body:file});
     inserir(await r.json());
   }
 };
@@ -233,7 +234,9 @@ def principal():
             return route.fulfill(body="<resultado/>")
         if acao == "teste_upload":
             c["uploads"].append((req.post_data_buffer, q["tipo"][0], q["sigilo"][0]))
+            c.setdefault("obs", []).append(q.get("obs", [""])[0])
             d = preparar_pdf(c, str(111 + len(c["uploads"])), q["nome"][0], req.post_data_buffer, q["tipo"][0], q["sigilo"][0])
+            d["obs"] = q.get("obs", [""])[0]            # como no eproc: a descrição volta na linha do PDF
             return route.fulfill(json=d)
         if acao == "acessar_documento":
             assert req.method == "GET"
@@ -341,7 +344,7 @@ def principal():
             expect(individual.get_by_role("button", name="Peticionar no eproc")).to_be_enabled()
             individual.get_by_role("button", name="Fechar", exact=True).click()
             expect(atalho).to_be_focused()
-            pg.locator("#voltar-lista").click()
+            pg.go_back()
             assert not casos["5"]["envios"] and not casos["5"]["uploads"]
             pg.locator('[data-sel="1"]').check()
             pg.locator('[data-sel="2"]').check()
@@ -364,7 +367,10 @@ def principal():
             expect(b2.locator('[data-resumo]')).to_have_text("1 PDF para envio · nenhum prazo marcado")
             expect(b2.locator('[data-adicionar]')).to_be_focused()
             b2.locator('[data-adicionar]').set_input_files({"name":"Contrato.pdf","mimeType":"application/pdf","buffer":pdf(222)})
-            b2.locator('[data-tipo]').last.select_option(label="CONTRATO SOCIAL")
+            # Documento do computador: sempre OUTROS, com a descrição digitada (obrigatória).
+            expect(b2.locator('[data-tipo-fixo]')).to_have_text("OUTROS")
+            expect(b2.locator('[data-obs]').last).to_be_visible()
+            b2.locator('[data-obs]').last.fill("Contrato social da empresa")
             b2.locator('[data-sigilo]').last.select_option(label="Segredo de Justiça (Nível 1)")
             b2.locator('[data-conferencia]').select_option("incluidos")
             modal.get_by_role("button",name="Peticionar em 2 processos").click()
@@ -378,7 +384,8 @@ def principal():
             assert casos["2"]["envios"][0]["prazos"] == [""]
             assert casos["2"]["envios"][0]["evento"] == ["PETIÇÃO - JUNTADA DE DOCUMENTO"]
             assert casos["1"]["uploads"] == [(pdf(101),"3","0"),(pdf(102),"4","0")]
-            assert casos["2"]["uploads"] == [(pdf(102),"3","0"),(pdf(222),"6","1")]
+            assert casos["2"]["uploads"] == [(pdf(102),"3","0"),(pdf(222),"11","1")]
+            assert casos["2"]["obs"] == ["", "Contrato social da empresa"]
             assert enviar(1,p1).status_code == 409
             pg.reload()
             pg.locator("#situacao-lista").get_by_label("Com prazo em aberto").check()

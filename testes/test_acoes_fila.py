@@ -98,7 +98,7 @@ def abrir_processo(pag, pid):
 
 
 def voltar(pag):
-    pag.locator("#voltar-lista").click()
+    pag.go_back()                      # Alt+← / voltar do navegador (a página não tem botão de voltar)
     expect(pag.locator("#tbody tr").first).to_be_visible()
 
 

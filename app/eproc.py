@@ -213,10 +213,11 @@ def _abrir_pendentes(nav, prot, p, assinatura, etapa, renuncia=False):
     if portal.abrir_prazo(nav, url_lista, alvo, etapa, _diagnostico_pendentes,
                           lambda: _marcar_ciencia(prot)) == portal.NAO_APTO:
         if renuncia:
-            # Sem prazo aberto não há o que renunciar no formulário: nada é lançado.
+            # Sem prazo aberto, a renúncia vai pelo evento "Ciência, com Renúncia ao Prazo" (eproc_portal.renunciar).
             _marcar_ciencia(prot, 0)
-            raise Erro("O eproc não permite abrir este prazo (intimação pelo DJEN: ele abre sozinho depois da "
-                       "publicação). Nada foi renunciado. Tente de novo depois que o prazo abrir.")
+            etapa("O eproc não permite abrir este prazo (DJEN). Renunciando com ciência, num ato só.")
+            alvo["prazo_nao_aberto"] = True
+            return alvo
         # O eproc não deixa abrir (intimação pelo DJEN: o prazo abre sozinho depois da publicação). A petição antes do
         # início do prazo é tempestiva (CPC, art. 218, § 4º): protocola sem abrir.
         _marcar_ciencia(prot, 0)
@@ -311,8 +312,11 @@ def _guardar(pasta, pedido, caminhos, uploads):
         destino = pasta / d.nome
         if not d.tipo.strip() or not d.sigilo.strip():
             raise Erro("Confira o tipo e o sigilo de cada PDF.")
-        if d.tipo.upper() == "OUTROS" and not d.observacao.strip():
+        if re.match(r"outros\b", d.tipo.strip(), re.I) and not d.observacao.strip():
             raise Erro("Descreva o documento classificado como OUTROS.")
+        # Anexo do computador: sempre OUTROS, com a descrição digitada.
+        if i >= len(caminhos) and not re.match(r"outros\b", d.tipo.strip(), re.I):
+            raise Erro("Os documentos adicionados do computador vão com o tipo OUTROS e a descrição.")
         if i < len(caminhos):
             shutil.copyfile(caminhos[i], destino)
         else:

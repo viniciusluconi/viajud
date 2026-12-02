@@ -112,6 +112,8 @@
   --altura-controle: 32px;
   --largura-nav: 16rem;
   --largura-nav-recolhido: 3rem;
+  --chat-largura: 768px;            /* coluna do chat e das páginas */
+  --largura-larga: 1200px;          /* lista de intimações e página do processo */
   --tempo: .15s cubic-bezier(.4, 0, .2, 1);
 
   /* Desenhos Lucide embutidos (data: não aceita variáveis): chevron-down, check e minus. */
@@ -341,6 +343,11 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 
 .area-rolagem { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 12px; }
 .area-trabalho { min-width: 0; padding: 24px 32px 32px; }
+/* As páginas ficam ao centro, com a largura e as margens da coluna do chat (768px). A lista de intimações e a página
+   do processo (tabela e PDF ao lado) ficam centralizadas, só que mais largas. O conteúdo se ajusta à largura da coluna
+   (container queries), e não à da janela. */
+.principal { container: principal / inline-size; width: 100%; max-width: var(--chat-largura); margin-inline: auto; }
+.principal:has(#painel-fila, #pagina-processo) { max-width: var(--largura-larga); }
 .titulo-pagina { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 20px; }
 .titulo-pagina p { margin: 2px 0 0; color: var(--muted-foreground); }
 .secao-titulo { color: var(--foreground); }
@@ -717,11 +724,6 @@ ul.lista li + li { margin-top: 2px; }
 .codigo-totp { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: .1em; }
 
 /* ------------------------------------------------------- página do processo */
-.trilha { margin: -8px 0 12px; }
-.trilha a { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; margin-left: -6px; border-radius: min(var(--radius-md), 12px);
-  color: var(--muted-foreground); font-size: 13px; font-weight: 500; text-decoration: none; transition: background-color var(--tempo), color var(--tempo); }
-.trilha a:hover { background: var(--fantasma-hover); color: var(--foreground); text-decoration: none; }
-.trilha a .icone-mdi { font-size: 14px; }
 .proc-cab { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 28px; padding: 16px 20px;
   margin-bottom: 12px; color: var(--card-foreground); background: var(--card); border: 0; border-radius: var(--radius-xl); box-shadow: var(--contorno); }
 .proc-identidade { display: grid; gap: 4px; flex: 1 1 420px; min-width: 0; }
@@ -970,16 +972,76 @@ details.avancado[open] > summary + * { margin-top: 12px; }
 .portais strong { display: block; font-size: 14px; font-weight: 500; }
 .portais small { display: block; margin-top: 0; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 
-/* Toast (Sonner): canto inferior direito, bg-popover, borda, raio --radius e o ícone do tipo. */
-.avisos { position: fixed; right: 16px; bottom: calc(var(--altura-status) + 16px); z-index: 60; display: grid; gap: 8px; width: min(356px, calc(100% - 32px));
+/* Toast (Sonner): canto inferior direito, bg-popover, borda, raio --radius, o ícone do tipo, o X e a ação. Os avisos
+   anteriores recuam atrás do mais novo (escala e deslocamento por --profundidade) e se abrem com o ponteiro em cima. */
+.avisos { position: fixed; right: 16px; bottom: calc(var(--altura-status) + 16px); z-index: 60; display: grid; width: min(356px, calc(100% - 32px));
   pointer-events: none; }
-.aviso { --icone-tipo: var(--icone-info); display: flex; align-items: center; gap: 6px; padding: 16px 16px 16px 40px; color: var(--popover-foreground);
-  background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
-  font-size: 13px; line-height: 1.4; font-weight: 500; pointer-events: auto; }
+.aviso { --icone-tipo: var(--icone-info); --profundidade: 0; grid-area: 1 / 1; align-self: end; display: flex; align-items: center; gap: 8px;
+  padding: 14px 36px 14px 40px; color: var(--popover-foreground); background: var(--popover); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: 0 4px 12px rgb(0 0 0 / 10%); font-size: 13px; line-height: 1.4; pointer-events: auto;
+  transform: translateY(calc(var(--profundidade) * -14px)) scale(calc(1 - var(--profundidade) * .05)); transform-origin: bottom center;
+  z-index: calc(10 - var(--profundidade)); transition: transform .4s cubic-bezier(.21, 1.02, .73, 1), opacity .4s; }
+.aviso[data-atras] :is(.aviso-texto, .aviso-acao) { opacity: 0; transition: opacity .2s; }
+.aviso[data-escondido] { opacity: 0; pointer-events: none; }
+.avisos.expandida { gap: 8px; }
+.avisos.expandida .aviso { grid-area: auto; transform: none; }
+.avisos.expandida .aviso :is(.aviso-texto, .aviso-acao) { opacity: 1; }
+.avisos.expandida .aviso[data-escondido] { opacity: 1; pointer-events: auto; }
 .aviso::before { content: ""; position: absolute; left: 16px; top: 50%; width: 16px; height: 16px; margin-top: -8px; background: currentColor;
   -webkit-mask: var(--icone-tipo) no-repeat center / contain; mask: var(--icone-tipo) no-repeat center / contain; }
 .aviso.ok { --icone-tipo: var(--icone-ok); }
 .aviso.erro { --icone-tipo: var(--icone-toast-erro); }
+.aviso-texto { flex: 1; min-width: 0; }
+.aviso-titulo { font-weight: 500; }
+.aviso-descricao { color: var(--muted-foreground); font-size: 13px; }
+.aviso-acao { flex: none; height: 24px; padding: 0 8px; font-size: 12px; }
+.aviso-fechar { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -11px;
+  padding: 0; color: var(--muted-foreground); background: transparent; border: 0; border-radius: var(--radius-sm); opacity: 0;
+  transition: opacity var(--tempo), background-color var(--tempo); }
+.aviso:hover .aviso-fechar, .aviso-fechar:focus-visible { opacity: 1; }
+.aviso-fechar:hover { color: var(--foreground); background: var(--accent); }
+.aviso-fechar .icone-mdi { width: 14px; height: 14px; }
+.aviso.saindo { animation: sair-aviso .2s ease-in both; }
+@keyframes sair-aviso { to { opacity: 0; transform: translateX(calc(100% + 24px)); } }
+@media (hover: none) { .aviso-fechar { opacity: 1; } }
+
+/* Tooltip: bg-foreground, text-background, text-xs, px-3 py-1.5, rounded-md e a seta (camada superior). */
+.dica { position: fixed; inset: auto; margin: 0; max-width: min(320px, calc(100vw - 8px)); padding: 6px 12px; overflow: visible;
+  color: var(--background); background: var(--foreground); border: 0; border-radius: var(--radius-md); font-size: 12px; line-height: 16px;
+  text-wrap: balance; pointer-events: none; animation: abrir-dica .12s ease-out both; }
+.dica-seta { position: absolute; left: calc(var(--seta-x, 50%) - 5px); width: 10px; height: 10px; background: inherit; border-radius: 2px;
+  transform: rotate(45deg); }
+.dica[data-lado=cima] .dica-seta { bottom: -4px; }
+.dica[data-lado=baixo] .dica-seta { top: -4px; }
+.dica[data-lado=direita] .dica-seta { top: calc(50% - 5px); left: -4px; }
+@keyframes abrir-dica { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+
+/* Context Menu: o mesmo desenho dos menus (bg-popover, p-1, rounded-md, borda e sombra), com atalhos e separadores. */
+.menu-contexto { position: fixed; inset: auto; margin: 0; min-width: 12rem; max-width: min(320px, calc(100vw - 8px)); padding: 4px;
+  color: var(--popover-foreground); background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md); animation: abrir-dica .1s ease-out both; }
+.mc-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; color: inherit; background: none; border: 0;
+  border-radius: var(--radius-sm); font-size: 14px; line-height: 20px; text-align: left; outline: none; }
+.mc-item > span:not(.mc-vazio) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-item .icone-mdi, .mc-vazio { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+.mc-item:focus, .mc-item:hover { color: var(--accent-foreground); background: var(--accent); }
+.mc-item[aria-disabled=true] { opacity: .5; pointer-events: none; }
+.mc-item.perigo, .mc-item.perigo .icone-mdi { color: var(--destructive); }
+.mc-item.perigo:focus, .mc-item.perigo:hover { background: var(--perigo-fundo, color-mix(in oklab, var(--destructive) 10%, transparent)); }
+.mc-separador { height: 1px; margin: 4px -4px; background: var(--border); }
+.mc-titulo { padding: 6px 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+.mc-atalho { margin-left: auto; }
+
+/* Kbd: tecla de atalho (bg-muted, text-xs, rounded-sm). */
+.kbd { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 20px; height: 20px; padding: 0 4px;
+  color: var(--muted-foreground); background: var(--muted); border-radius: var(--radius-sm); font: 500 11px/1 var(--font-sans);
+  pointer-events: none; user-select: none; }
+
+/* Skeleton: bloco animate-pulse bg-accent no lugar do conteúdo que ainda está chegando. */
+.skeleton { display: block; height: 16px; border-radius: var(--radius-md); background: var(--accent); animation: pulsar 2s cubic-bezier(.4, 0, .6, 1) infinite; }
+@keyframes pulsar { 50% { opacity: .5; } }
+.esqueleto-lista { display: grid; gap: 12px; padding: 12px 0; }
+.cartao .esqueleto-lista { padding: 16px; }
 
 /* Progress indeterminado no topo (h-1, bg-muted e o indicador bg-primary). */
 #atividade-rede { position: fixed; z-index: 80; top: var(--altura-titulo); inset-inline: 0; height: 3px; overflow: hidden; pointer-events: none;
@@ -1227,11 +1289,23 @@ dialog[open]::backdrop { animation: aparecer .1s ease-out both; }
 }
 
 
+/* Na coluna de 768px: o painel lateral dos cálculos vai para baixo do formulário, as seções das Configurações ficam numa
+   linha acima do conteúdo (para as tabelas caberem) e o perfil fica em duas colunas. */
+@container principal (max-width: 900px) {
+  .calc-layout { grid-template-columns: minmax(0, 1fr); }
+  .config-layout { flex-direction: column; align-items: stretch; gap: 16px; }
+  .nav-secundaria { position: static; flex-direction: row; width: auto; overflow-x: auto; }
+  .item-secundario { flex: none; white-space: nowrap; }
+  .perfil-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container principal (max-width: 560px) { .perfil-grade { grid-template-columns: minmax(0, 1fr); } }
+
+
 /* ---------------------------------------------------------------- chat de IA (aba Chat do processo; web/chat.js) */
 /* Como o Claude: uma coluna central de leitura, com a caixa de mensagem da mesma largura presa ao pé da tela. Sem
    conversa, a caixa fica no meio da área, com as sugestões embaixo. Compacto como o resto do app: texto base de 14px
    (o text-sm do shadcn), entrelinha curta, tabelas densas e a peça entregue num cartão de uma linha no fim da resposta. */
-.chat { --chat-largura: 768px; display: flex; justify-content: center; }
+.chat { display: flex; justify-content: center; }
 .chat.arrastando .chat-compositor { border-color: var(--ring); box-shadow: var(--anel); }
 .chat-coluna { display: flex; flex-direction: column; width: 100%; max-width: var(--chat-largura);
   min-height: calc(100dvh - var(--altura-cabecalho) - 300px); }
@@ -1483,3 +1557,8 @@ a.chat-mencao:hover { text-decoration: underline; }
   .lc-linha { grid-template-columns: minmax(0, 1fr) auto auto; }
   .lc-linha .lc-processo, .lc-linha .lc-data { display: none; }
 }
+
+/* Outros documentos do computador no protocolo do Projudi: a largura toda do processo, com o tipo «Outros» fixo. */
+.processo-lote .anexos-protocolo { grid-column: 1 / -1; display: grid; justify-items: start; gap: 8px; }
+.anexos-protocolo > .grade { width: 100%; }
+.anexo-outros .linha { align-items: center; gap: 8px; }

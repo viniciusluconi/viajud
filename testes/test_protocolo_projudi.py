@@ -136,6 +136,8 @@ class Tribunal:
         self.selecoes = []
         self.campo_urgencia = True
         self.urgencias = []
+        self.classificacoes = []        # [nome, tipo do arquivo, descrição] de cada arquivo confirmado no upload.do
+        self.sem_outros = False
 
     def parte(self, n):
         return f"Parte {n}"
@@ -260,14 +262,23 @@ class Tribunal:
             multiplo = "multiple" if self.multiplos else ""
             corpo = rf"""<input type="file" {multiplo} onchange="carregar(this.files)">
             <table id="arquivos"><tr><th></th><th>Nome</th><th>Tipo do Arquivo</th><th>Tamanho (KB)</th><th>Assinado</th></tr></table>
-            <button onclick="parent.incluiu(validados)">Confirmar inclusão</button><script>
+            <button onclick="classificar().then(()=>parent.incluiu(validados))">Confirmar inclusão</button><script>
             Array.from = itens => [...itens];  // comportamento da biblioteca legada do portal
             const validados=[];
+            const OPCOES={json.dumps(["Petição"] if self.sem_outros else ["Petição", "Documento", "Outros"])};
+            async function classificar() {{
+              const linhas=[...arquivos.rows].slice(1).map(r=>[r.cells[1].innerText.trim(),r.querySelector('select').value,
+                r.querySelector('input[type=text]').value]);
+              await fetch('classificar.do',{{method:'POST',body:JSON.stringify(linhas)}});
+            }}
             async function carregar(files) {{
               for (const f of files) {{
                 await fetch('upload.do?nome='+encodeURIComponent(f.name)+'&tipo='+encodeURIComponent(parent.tipo.value),{{method:'POST',body:f}});
                 const nome=f.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\.p7s$/i,'');
-                const assinatura=parent.linha(arquivos,nome).insertCell();
+                const r=parent.linha(arquivos,nome);
+                // Como no Projudi: o tipo de cada arquivo (Petição por padrão) e a descrição na mesma linha.
+                r.cells[2].innerHTML='<select>'+OPCOES.map(o=>'<option>'+o+'</option>').join('')+'</select> <input type="text" maxlength="100">';
+                const assinatura=r.insertCell();
                 assinatura.textContent='Não';
                 setTimeout(()=>{{assinatura.textContent='Sim';validados.push(nome)}},600);
               }}
@@ -285,6 +296,8 @@ class Tribunal:
                   {{method:'POST',body:f}});nomes.push(f.name)
               }} parent.incluiu(nomes);
             }}</script>"""
+        elif u.path.endswith("/classificar.do"):
+            self.classificacoes.extend(json.loads(req.post_data))
         elif u.path.endswith("/upload.do"):
             self.arquivos[qs["nome"][0]] = req.post_data_buffer
             self.tipos.append(qs["tipo"][0])
@@ -473,6 +486,45 @@ def main_teste():
         assert d["protocolo"] == tribunal.recibo and tribunal.aberturas == tribunal.conclusoes == 4, d["protocolos"]
         assert tribunal.urgencias[-1] == "0"
         assert tribunal.prazos_abertos[-1] == "atual" and len(tribunal.tipos) == uploads + 1
+        assert all(c[1] == "Petição" for c in tribunal.classificacoes)
+
+        # Outros documentos do computador: assinados junto com a peça, incluídos à parte com o tipo «Outros» e a
+        # descrição digitada (que também dá o nome ao arquivo no Projudi).
+        tribunal.lida, tribunal.eventos = False, ["Despacho com anexos"]
+        tribunal.recibo = RECIBO[:-1] + "4"
+        tribunal.pendencias = [("ato", "")]
+        tribunal.multiplos = True
+        lista()
+        gerar(pid, com_calculo=False)
+        comprovante = PdfWriter()
+        comprovante.add_blank_page(width=200, height=200)
+        caminho = Path(DADOS.name) / "Comprovante.pdf"
+        with caminho.open("wb") as f:
+            comprovante.write(f)
+        anexar = url + "/protocolo/anexos"
+        assert equipe.post(anexar, files={"arquivo": ("nota.txt", b"texto", "text/plain")}, headers=H).status_code == 400
+        assert equipe.post(anexar, files={"arquivo": ("falso.pdf", b"nao e pdf", "application/pdf")}, headers=H).status_code == 400
+        token = equipe.post(anexar, files={"arquivo": ("Comprovante.pdf", caminho.read_bytes(), "application/pdf")}, headers=H).json()["token"]
+        assert equipe.post(enviar, json={**pedido(), "anexos": [{"token": token, "descricao": "x"}]}, headers=H).status_code == 409
+        assert admin.post(enviar, json={**pedido(), "anexos": [{"token": token, "descricao": "Comprovante de pagamento"}]},
+                          headers=H).status_code == 409          # o anexo é de quem o enviou
+        tribunal.sem_outros = True
+        equipe.post(enviar, json={**pedido(), "anexos": [{"token": token, "descricao": "Comprovante de pagamento"}]},
+                    headers=H).raise_for_status()
+        d = aguardar(equipe, url)
+        assert d["estado_protocolo"] == "falhou" and "Outros" in d["mensagem"] and tribunal.conclusoes == 4, d["protocolos"]
+        from app.config import DIAGNOSTICO
+        assert list(DIAGNOSTICO.glob("projudi_*_anexos.html"))
+        tribunal.sem_outros = False
+        tribunal.classificacoes.clear()
+        equipe.post(enviar, json={**pedido(), "anexos": [{"token": token, "descricao": "Comprovante de pagamento"}]},
+                    headers=H).raise_for_status()
+        d = aguardar(equipe, url)
+        assert d["protocolo"] == tribunal.recibo and tribunal.conclusoes == 5, d["protocolos"]
+        assert tribunal.classificacoes[-1] == ["Comprovante de pagamento.pdf", "Outros", "Comprovante de pagamento"], tribunal.classificacoes
+        assert [c[1] for c in tribunal.classificacoes[:-1]] == ["Petição"] * (len(tribunal.classificacoes) - 1)
+        assert conteudo_assinado(tribunal.arquivos["Comprovante de pagamento.pdf.p7s"], cert) == caminho.read_bytes()
+        assert not list((Path(DADOS.name) / "anexos-protocolo").glob(token + ".*"))     # apagado depois do protocolo
         assert equipe.delete(cfg, headers=H).status_code == 403
         admin.delete(cfg, headers=H).raise_for_status()
         assert equipe.get("/api/config").json()["certificado"] is None

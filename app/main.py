@@ -5,6 +5,7 @@ import secrets
 import threading
 import time
 import zipfile
+import traceback
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -19,7 +20,7 @@ from starlette.datastructures import UploadFile
 
 from . import VERSAO, agenda, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
 from . import indices
-from . import eproc, eproc_renuncia, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
+from . import anexos_protocolo, capa, eproc, eproc_renuncia, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
 from .config import DIAGNOSTICO, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc, origens_da_mesa
 
 class RespostaJSON(JSONResponse):
@@ -61,6 +62,10 @@ def _inicio():
     horario.configurar_processo()
     db.iniciar()
     pipeline.migrar_assinaturas_eproc()
+    try:
+        capa.preencher_existentes()          # classe e juízo dos processos coletados antes (uma vez por processo)
+    except Exception:  # noqa: BLE001 - só a exibição depende disso
+        traceback.print_exc()
     for k, v in PADROES.items():
         if db.cfg_ler(k) is None:
             db.cfg_gravar(k, v)
@@ -453,6 +458,22 @@ class PedidoProtocolo(BaseModel):
     tipo: str
     catalogo_token: str = ""
     urgente: bool = False
+    anexos: list[dict] = Field(default_factory=list, max_length=10)   # [{token, descricao}] (anexos_protocolo)
+
+
+# Anexo do computador para o protocolo do Projudi: sobe ao ser escolhido; o pedido de protocolo leva o token.
+@app.post("/api/processos/{pid}/protocolo/anexos")
+async def anexo_protocolo(pid: int, request: Request, u=Depends(usuario)):
+    async with request.form() as form:
+        arquivo = form.get("arquivo")
+        if not hasattr(arquivo, "read"):
+            raise HTTPException(400, "Envie o arquivo PDF.")
+        conteudo = await arquivo.read(anexos_protocolo.LIMITE_BYTES + 1)
+        nome = arquivo.filename
+    try:
+        return await run_in_threadpool(anexos_protocolo.receber, pid, nome, conteudo, u)
+    except anexos_protocolo.ErroAnexo as e:
+        raise HTTPException(400, str(e)) from None
 
 
 @app.post("/api/fila/projudi/protocolos/previa")

@@ -170,7 +170,8 @@ def main_teste():
         expect(linhas.locator("a.numero-processo")).to_be_focused()
         expect(pag.get_by_label("Pesquisar processo")).to_have_value(casos[-1]["numero"])
         linhas.locator("a.numero-processo").click()
-        pag.get_by_role("link", name="Voltar às intimações").click()
+        expect(pag.get_by_role("link", name="Voltar às intimações")).to_have_count(0)
+        pag.locator('.painel-nav [data-sub="projudi"]').click()     # pelo painel, o foco também volta à linha
         expect(linhas.locator("a.numero-processo")).to_be_focused()
         pag.get_by_role("button", name="Limpar filtros").click()
 

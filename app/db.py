@@ -121,7 +121,8 @@ def conexao():
 COLUNAS_NOVAS = {"usuarios": {"ativo": "INTEGER NOT NULL DEFAULT 1", "ultimo_acesso": "TEXT",
                               "chat_respostas": "TEXT NOT NULL DEFAULT 'concisa'"},
                  "conversas": {"nivel_ia": "TEXT"},
-                 "protocolos_projudi": {"urgente": "INTEGER NOT NULL DEFAULT 0"},
+                 "protocolos_projudi": {"urgente": "INTEGER NOT NULL DEFAULT 0",
+                                        "anexos": "TEXT NOT NULL DEFAULT '[]'"},   # anexos do computador (tipo Outros)
                  "protocolos_eproc": {"ciencia": "INTEGER NOT NULL DEFAULT 0",
                                       # Renúncia ao prazo (evento sem documentos) e a situação da análise a devolver.
                                       "renuncia": "INTEGER NOT NULL DEFAULT 0", "status_analise": "TEXT"},

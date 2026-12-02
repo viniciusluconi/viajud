@@ -382,8 +382,12 @@ async function garantirConversaChat() {
   return c;
 }
 
+// Confirmação (o AlertDialog do shadcn, pela janela do app): apagar não tem volta.
+const confirmarApagarChat = (c) => dialogo({ titulo: 'Apagar conversa', botao: 'Apagar', perigo: true,
+  mensagem: `Apagar ${c?.titulo ? `a conversa “${c.titulo}”` : 'esta conversa'} e os arquivos enviados nela? Não dá para desfazer.` });
+
 async function apagarConversaChat() {
-  if (!CHAT.atual || !confirm('Apagar esta conversa e os arquivos enviados nela? Não dá para desfazer.')) return;
+  if (!CHAT.atual || !await confirmarApagarChat(CHAT.atual)) return;
   try {
     await DEL(`/api/chat/conversas/${CHAT.atual.id}`);
     fecharFluxoChat();
@@ -394,13 +398,29 @@ async function apagarConversaChat() {
       novaConversaChat();
     } else if (CHAT.conversas.length) await abrirConversaChat(CHAT.conversas[0].id);
     else { renderMensagensChat(); estadoComposicao(); }
+    aviso('Conversa apagada.', 'ok');
   } catch (e) { falha(e); }
+}
+
+// Apagar uma conversa qualquer (menu de contexto do painel e lista de conversas); a aberta segue o caminho acima.
+async function apagarConversaPorIdChat(c) {
+  if (CHAT.atual?.id === c.id && $('#pagina-chat')) return apagarConversaChat();
+  if (!await confirmarApagarChat(c)) return false;
+  try {
+    await DEL(`/api/chat/conversas/${c.id}`);
+    CHAT.conversas = CHAT.conversas.filter(x => x.id !== c.id);
+    atualizarRecentesChat(CHAT_RECENTES.lista.filter(x => x.id !== c.id));
+    aviso('Conversa apagada.', 'ok');
+    return true;
+  } catch (e) { falha(e); return false; }
 }
 
 async function renomearConversaChat(c) {
   if (!c) return null;
-  const titulo = prompt('Nome da conversa:', c.titulo || '');
-  if (titulo === null || !titulo.trim() || titulo.trim() === c.titulo) return null;
+  const r = await dialogo({ titulo: 'Renomear conversa', botao: 'Salvar',
+    campos: campo('Nome da conversa', `<input type="text" name="titulo" required maxlength="200" autocomplete="off" value="${esc(c.titulo || '')}">`) });
+  const titulo = r?.titulo;
+  if (!titulo || !titulo.trim() || titulo.trim() === c.titulo) return null;
   try {
     const r = await api('PATCH', `/api/chat/conversas/${c.id}`, { titulo: titulo.trim() });
     for (const x of [CHAT.atual, ...CHAT.conversas, ...CHAT_RECENTES.lista]) if (x && x.id === c.id) x.titulo = r.titulo;
@@ -463,7 +483,7 @@ async function paginaConversasChat() {
     'As suas conversas com a IA: as do chat geral e as dos processos. Só você as vê.',
     `<a class="btn primario" href="#chat/nova">${icone('plus')}Nova conversa</a>`)}
     <label class="campo-busca">${icone('magnify')}<input type="search" id="busca-conversas" placeholder="Buscar pelo nome da conversa ou pelo número do processo" aria-label="Buscar conversas"></label>
-    <div id="lista-conversas" class="lista-conversas"><p class="estado-lista" role="status">${icone('loading')}Carregando…</p></div></div>`;
+    <div id="lista-conversas" class="lista-conversas">${esqueleto(5, 'Carregando as conversas…')}</div></div>`;
   const raiz = $('#pagina-conversas');
   let lista = [];
   const desenhar = () => {
@@ -486,13 +506,10 @@ async function paginaConversasChat() {
       const r = await renomearConversaChat(c);
       if (r) { c.titulo = r.titulo; desenhar(); }
     } else if (e.target.closest('[data-lc-apagar]')) {
-      if (!confirm(`Apagar a conversa “${c.titulo}” e os arquivos enviados nela? Não dá para desfazer.`)) return;
-      try {
-        await DEL(`/api/chat/conversas/${c.id}`);
-        lista = lista.filter(x => x.id !== c.id);
-        atualizarRecentesChat(lista);
-        desenhar();
-      } catch (err) { falha(err); }
+      if (!await apagarConversaPorIdChat(c)) return;
+      lista = lista.filter(x => x.id !== c.id);
+      atualizarRecentesChat(lista);
+      desenhar();
     }
   });
   try {

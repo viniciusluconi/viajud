@@ -13,8 +13,8 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import (analise, aprendizado, calculo, certificado, db, eproc, eproc_renuncia, exportacao, gerador, openai_ia,
-               protocolo, renuncia, sistemas)
+from . import (analise, aprendizado, calculo, capa, certificado, db, eproc, eproc_renuncia, exportacao, gerador,
+               openai_ia, protocolo, renuncia, sistemas)
 from .config import CLAUDE_MD, EM_ANDAMENTO, NOME_SISTEMA, SAIDA, SISTEMAS, TRABALHO, eh_eproc, ORIGENS_2G
 
 FILA_COLETA = {s: queue.Queue() for s in SISTEMAS}
@@ -186,6 +186,9 @@ def gravar_lista(sistema, processos, avisos, mensagem, marcar_ausentes=True, nao
                     intimacoes += [i for i in guardadas if isinstance(i, dict) and i.get("situacao") in nao_lidas
                                    and renuncia.chave(i) not in lidas]
             dados = {"url": p.get("url") or "", "intimacoes": intimacoes}
+            capa_guardada = atual and (_j(atual["dados"], {}) or {}).get("capa")
+            if isinstance(capa_guardada, dict):
+                dados["capa"] = capa_guardada        # classe e juízo da capa coletada (capa.py)
             ass = assinatura(dados["intimacoes"], sistema)
             if atual:
                 gerada = atual["assinatura_gerada"]
@@ -320,6 +323,7 @@ def _publico(r, nomes, renuncias=()):
         "tem_renuncia_incerta": any(t["estado"] == "incerto" for t in renuncias),
         **(renuncia.resumo(r, res, dados.get("intimacoes") or [], renuncias) if r["sistema"] == "projudi" else {}),
         **(eproc_renuncia.resumo(r) if eh_eproc(r["sistema"]) else {}),
+        "capa": capa.exibicao(r["sistema"], dados),
         "bloqueado_por": r.get("bloqueado_por"), "bloqueado_nome": nomes.get(r.get("bloqueado_por")),
         "bloqueado_em": r.get("bloqueado_em"), "visto_em": r.get("visto_em"), "atualizado_em": r.get("atualizado_em"),
         "versao": r.get("versao") or 0,
@@ -682,6 +686,10 @@ def _coletar(job):
         _mensagem(pid, texto)
     salvo = analise.salvar_pacote(pacote, pasta, progresso=progresso_pacote, cancelado=lambda: not _pedido_vale(job))
     db.executar("UPDATE processos SET pasta=? WHERE id=?", (str(pasta), pid))
+    try:
+        capa.gravar(pid, sistema, salvo)      # classe e juízo da capa, para a lista
+    except Exception:  # noqa: BLE001 - a exibição nunca derruba a coleta
+        traceback.print_exc()
     ndocs = len(salvo.get("documentos") or [])
     if job["modo"] == "coletar":
         destino = gerador.pasta_do_dia("Pacotes")

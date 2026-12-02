@@ -48,6 +48,38 @@ const NOME_SIS = porSistema((x, s) => x.software === 'projudi' ? 'Projudi' : s =
 // Nome do tribunal com o sistema, nos títulos e nos cartões: "TJPR (Projudi)", "TJSC (Eproc)".
 const ROTULO_SIS = porSistema(x => `${x.tribunal} (${x.software === 'projudi' ? 'Projudi' : 'Eproc'})`);
 const SISTEMA_CURTO = porSistema(x => x.software === 'projudi' ? 'Projudi' : 'Eproc');
+
+// Textos dos tribunais em maiúsculas ("EXECUÇÃO DE TÍTULO EXTRAJUDICIAL") ficam só com a inicial de cada palavra em
+// maiúscula, menos as partículas (da, de, dos, e…) depois da primeira palavra; numerais romanos e siglas continuam em
+// maiúsculas. Texto que já tem minúsculas fica como veio. Só na exibição: os dados guardados não mudam.
+const PARTICULAS = new Set(['a', 'à', 'ao', 'aos', 'as', 'às', 'com', 'da', 'das', 'de', 'do', 'dos', 'e', 'em', 'na', 'nas',
+  'no', 'nos', 'o', 'os', 'ou', 'para', 'pela', 'pelas', 'pelo', 'pelos', 'per', 'por', 'sem', 'sob', 'sobre']);
+const SIGLAS = new Set(['CPC', 'CNJ', 'CNPJ', 'CPF', 'INSS', 'DJEN', 'SA', 'ME', 'EPP', 'MEI', 'EIRELI', 'PR', 'SC', 'RS', 'UF',
+  'TJPR', 'TJSC', 'TJRS', 'TRF4', 'JEC', 'JEF', 'STJ', 'STF', 'OAB', 'MP', 'FGTS', 'IPTU', 'IPVA', 'ICMS', 'SUS']);
+function capitalizar(texto) {
+  const t = String(texto ?? '').replace(/\s+/g, ' ').trim();
+  if (!t || /\p{Ll}/u.test(t)) return t;
+  let primeira = true;
+  return t.toLocaleLowerCase('pt-BR').replace(/[\p{L}\p{N}ºª]+/gu, (p, pos, todo) => {
+    const maiuscula = p.toLocaleUpperCase('pt-BR');
+    const inicio = primeira;
+    primeira = false;
+    const romano = /^[IVX]+$/.test(maiuscula) && !(maiuscula === 'I' && inicio);
+    const abreviada = p.length === 1 && todo[pos + 1] === '.';           // "S.A.", "J. Silva"
+    if (SIGLAS.has(maiuscula) || romano || abreviada) return maiuscula;
+    if (!inicio && PARTICULAS.has(p)) return p;
+    return p.charAt(0).toLocaleUpperCase('pt-BR') + p.slice(1);
+  });
+}
+// Juízo por extenso: sem o "Juízo da" da capa do eproc e com a UF do tribunal ("… de Cascavel/PR"). O código da lista do
+// eproc ("CAS17VJ01", com o "Cadastrar Lembrete" grudado) aparece limpo, sem UF, enquanto o nome não é conhecido.
+function nomeJuizo(texto, sistema) {
+  const bruto = String(texto ?? '').replace(/\s*Cadastrar(?:\s*Lembrete)?\s*$/i, '').trim();
+  if (!bruto || /^[A-Z0-9]+$/.test(bruto)) return bruto;
+  const nome = capitalizar(bruto).replace(/^Ju[ií]zo\s+(?:de\s+Direito\s+)?d[aeo]s?\s+(?=\S)/i, '');
+  const uf = (SISTEMAS_INFO[sistema]?.tribunal || '').slice(-2);
+  return uf && !/\/[A-Z]{2}$/.test(nome) ? `${nome}/${uf}` : nome;
+}
 // Intimações › Todas: as listas de todos os sistemas juntas. Não é um sistema: cada intimação continua com o seu
 // (e as regras dele: situação, prazo, protocolo); "todas" só escolhe o que a mesa mostra.
 const TODAS = 'todas';
@@ -141,22 +173,7 @@ const POST = (u, b = {}) => api('POST', u, b);
 const PATCH = (u, b = {}) => api('PATCH', u, b);
 const DEL = (u) => api('DELETE', u);
 
-function aviso(texto, tipo = '') {
-  const el = document.createElement('div');
-  el.className = `aviso ${tipo}`;
-  el.textContent = texto;
-  const dialogo = $$('dialog[open]').at(-1);
-  let caixa = dialogo ? $('.avisos', dialogo) : $('#avisos');
-  if (!caixa) {
-    caixa = document.createElement('div');
-    caixa.className = 'avisos';
-    caixa.setAttribute('aria-live', 'polite');
-    dialogo.append(caixa);
-  }
-  caixa.appendChild(el);
-  setTimeout(() => el.remove(), tipo === 'erro' ? 7000 : 4000);
-}
-const falha = (e) => aviso(e.message || String(e), 'erro');
+// aviso() e falha(): o toast fica em componentes.js.
 
 const formatoBrasil = new Intl.DateTimeFormat('pt-BR', { timeZone: 'Etc/GMT+3', year: 'numeric',
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -546,6 +563,112 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !corpo || document.querySelector('dialog[open]')) return;
   corpo.classList.remove('painel-aberto');
   $('.cabecalho-app [data-nav=painel]')?.focus();
+});
+
+// Clique direito no painel de navegação (menu de contexto, componentes.js): as opções de cada item. Comuns aos links:
+// abrir, abrir em nova aba e copiar o link. Cada módulo, conversa, tribunal e sistema acrescenta as suas; no fim,
+// recolher ou expandir o painel. Pelo teclado: tecla de menu ou Shift+F10 sobre o item.
+function linkAbsoluto(href) { return location.origin + location.pathname + href; }
+
+function opcoesDeLink(href, nome) {
+  return [
+    { rotulo: 'Abrir', icone: 'arrow-right', aoClicar: () => { location.hash = href; } },
+    { rotulo: 'Abrir em nova aba', icone: 'open-in-new', aoClicar: () => window.open(linkAbsoluto(href), '_blank', 'noopener') },
+    { rotulo: 'Copiar link', icone: 'content-copy', aoClicar: async () => {
+      if (await copiarTexto(linkAbsoluto(href))) aviso(`Link de “${nome}” copiado.`, 'ok');
+      else aviso('Não foi possível copiar o link.', 'erro');
+    } },
+  ];
+}
+
+function opcoesDoPainel() {
+  const corpo = $('.corpo-janela');
+  if (PAINEL_SOBREPOSTO.matches) {
+    return corpo?.classList.contains('painel-aberto')
+      ? [{ rotulo: 'Fechar o painel', icone: 'menu', atalho: 'Esc', aoClicar: () => corpo.classList.remove('painel-aberto') }] : [];
+  }
+  const recolhido = corpo?.classList.contains('painel-recolhido');
+  return [{ rotulo: recolhido ? 'Expandir o painel' : 'Recolher o painel', icone: 'menu',
+    aoClicar: () => $('.cabecalho-app [data-nav=painel]')?.click() }];
+}
+
+function opcoesDeGrupo(no, rotulo) {
+  if (!no) return [];
+  const aberto = no.dataset.aberto === 'true';
+  return [{ rotulo: `${aberto ? 'Recolher' : 'Expandir'} ${rotulo}`, icone: aberto ? 'chevron-up' : 'chevron-down',
+    aoClicar: () => alternarGrupoNav(no) }];
+}
+
+// Opções do item do painel sob o ponteiro (ou com o foco); [] fora de qualquer item.
+function opcoesDoItemNav(alvo) {
+  const modulo = alvo.closest('[data-p]');
+  const sub = alvo.closest('[data-sub]');
+  const grupo = alvo.closest('[data-grupo]');
+  const nova = alvo.closest('.acao-nav');
+  if (nova) {
+    return [{ titulo: 'Chat' }, ...opcoesDeLink('#chat/nova', 'Nova conversa').map(o => o.rotulo === 'Abrir' ? { ...o, rotulo: 'Nova conversa', icone: 'plus' } : o)];
+  }
+  if (modulo) {
+    const id = modulo.dataset.p;
+    const [nome] = MODULOS[id];
+    const itens = [{ titulo: nome }, ...opcoesDeLink(modulo.getAttribute('href'), nome)];
+    const no = modulo.closest('[data-grupo-nav]');
+    if (id === 'chat') {
+      itens.push('-', { rotulo: 'Nova conversa', icone: 'plus', aoClicar: () => { location.hash = '#chat/nova'; } },
+        { rotulo: 'Todas as conversas', icone: 'chat', aoClicar: () => { location.hash = '#chat/todas'; } });
+    } else if (id === 'intimacoes') {
+      itens.push('-', { rotulo: 'Atualizar todas as listas', icone: 'refresh-circle', aoClicar: () => atualizarListas(TODAS) },
+        { rotulo: 'Configurar acesso aos tribunais', icone: 'cog-outline', aoClicar: () => { location.hash = '#configuracoes/tribunais'; } });
+    } else if (id === 'aprendizado') {
+      itens.push('-', { rotulo: 'Nova regra', icone: 'bookmark-plus-outline', aoClicar: async () => {
+        location.hash = '#aprendizado';
+        requestAnimationFrame(() => $('#principal textarea')?.focus());
+      } }, { rotulo: 'Exportar as regras (.md)', icone: 'download-outline', aoClicar: () => { location.href = '/api/regras/exportar'; } });
+    } else if (id === 'configuracoes') {
+      itens.push('-', ...areasConfig().filter(a => !a.pai).map(a => ({ rotulo: a.nome, icone: ICONES_CONFIG[a.chave] || 'cog-outline',
+        aoClicar: () => { location.hash = '#configuracoes/' + a.chave; } })));
+    }
+    if (no) itens.push('-', ...opcoesDeGrupo(no, nome));
+    return itens;
+  }
+  if (sub) {
+    const chave = sub.dataset.sub;
+    const nome = ($('.rotulo-nav', sub) || sub).textContent.trim();
+    const href = sub.getAttribute('href');
+    if (sub.closest('#submenu-chat')) {
+      if (!/^\d+$/.test(chave)) return [{ titulo: nome }, ...opcoesDeLink(href, nome)];
+      const conversa = { id: Number(chave), titulo: nome };
+      return [{ titulo: 'Conversa' }, ...opcoesDeLink(href, nome), '-',
+        { rotulo: 'Renomear', icone: 'pencil-outline', aoClicar: () => renomearConversaChat(conversa) },
+        { rotulo: 'Apagar', icone: 'lixeira', perigo: true, aoClicar: () => apagarConversaPorIdChat(conversa) }];
+    }
+    if (sub.closest('#submenu-intimacoes')) {
+      const configurado = S.listas[chave]?.navegador?.configurado;
+      return [{ titulo: ROTULO_SIS[chave] || nome }, ...opcoesDeLink(href, ROTULO_SIS[chave] || nome), '-',
+        { rotulo: 'Atualizar a lista', icone: 'refresh-circle', desativado: S.listas[chave] && !configurado,
+          aoClicar: () => atualizarListas(chave) },
+        { rotulo: configurado ? 'Configurar o acesso' : 'Cadastrar o acesso', icone: 'cog-outline',
+          aoClicar: () => { location.hash = '#configuracoes/' + chave; } },
+        { rotulo: 'Abrir o portal do tribunal', icone: 'open-in-new', aoClicar: () => window.open(SISTEMAS_INFO[chave]?.url, '_blank', 'noopener') }];
+    }
+    return [{ titulo: nome }, ...opcoesDeLink(href, nome)];
+  }
+  if (grupo) {
+    const no = grupo.closest('[data-grupo-nav]');
+    const t = TRIBUNAIS.find(x => x.chave === grupo.dataset.grupo);
+    return [{ titulo: t?.nome || grupo.textContent.trim() }, ...opcoesDeGrupo(no, t?.nome || ''),
+      ...(t ? ['-', ...t.sistemas.map(s => ({ rotulo: `Abrir ${SISTEMA_CURTO[s]}`, icone: 'arrow-right', aoClicar: () => { location.hash = `#intimacoes/${s}`; } })),
+        { rotulo: 'Atualizar as listas', icone: 'refresh-circle', aoClicar: async () => { for (const s of t.sistemas) await atualizarListas(s); } }] : [])];
+  }
+  return [];
+}
+
+document.addEventListener('contextmenu', (e) => {
+  const painel = e.target.closest?.('.painel-nav');
+  if (!painel || e.shiftKey && e.button === 2) return;          // Shift + clique direito: o menu do navegador
+  const itens = opcoesDoItemNav(e.target);
+  const painelOp = opcoesDoPainel();
+  abrirMenuContexto(e, [...itens, ...(itens.length && painelOp.length ? ['-'] : []), ...painelOp], 'Opções do menu');
 });
 
 // Alt + setas, como no Explorador: voltar, avançar e subir um nível (sem botões na barra; só o atalho).
@@ -1389,20 +1512,20 @@ function agendar() {
 // Em "Todas", os sistemas com o acesso cadastrado (os outros não têm lista para atualizar).
 const sistemasConectados = () => SISTEMAS.filter(s => S.listas[s]?.navegador?.configurado);
 
-async function atualizarListas() {
+async function atualizarListas(sistema = S.sistema) {
   try {
-    if (S.sistema === TODAS) {
+    if (sistema === TODAS) {
       const alvos = sistemasConectados();
       if (!alvos.length) { aviso('Nenhum tribunal conectado. Cadastre o acesso em Configurações › Tribunais.'); return; }
       const r = await POST('/api/fila/atualizar', { sistemas: alvos });
       aviso(r.iniciados.length ? `Atualizando ${r.iniciados.length === 1 ? 'a lista do ' + ROTULO_SIS[r.iniciados[0]]
         : r.iniciados.length + ' listas'}…` : 'As listas já estão sendo atualizadas.');
     } else {
-      const r = await POST('/api/fila/atualizar', { sistemas: origensDaMesa(S.sistema) });
-      if (r.iniciados.length) aviso(`Atualizando a lista do ${NOME_SIS[S.sistema]}…`);
+      const r = await POST('/api/fila/atualizar', { sistemas: origensDaMesa(sistema) });
+      if (r.iniciados.length) aviso(`Atualizando a lista do ${NOME_SIS[sistema]}…`);
       else aviso('A lista já está sendo atualizada.');
     }
-    setTimeout(() => carregarFila(true), 800);
+    if (S.pagina === 'intimacoes') setTimeout(() => carregarFila(true), 800);
   } catch (e) { falha(e); }
 }
 
@@ -1595,7 +1718,9 @@ function mensagemDaLinha(i, ato) {
 function linhaFila(l, proj, indice, ciencia = proj) {
   const { i, it } = l;
   const ato = atoDaLinha(l);
-  const sub = proj ? ((it.linhas && it.linhas[0]) || it.parte_juizo || '') : [it.classe, it.juizo].filter(Boolean).join(' · ');
+  // Abaixo do número: a classe (no Projudi sem autos baixados, a parte) e o juízo por extenso.
+  const classe = capitalizar(i.capa?.classe || (proj ? '' : it.classe)) || capitalizar(proj ? (it.linhas?.[0] || it.parte_juizo) : '');
+  const juizo = nomeJuizo(i.capa?.juizo || (proj ? it.linhas?.[1] : it.juizo), i.sistema);
   const meu = i.bloqueado_por === S.eu.id;
   const outro = i.bloqueado_por && !meu;
   const marcado = S.sel.has(i.id);
@@ -1613,7 +1738,7 @@ function linhaFila(l, proj, indice, ciencia = proj) {
   const distintivo = trechoDistintivo(i, it);
   return `<tr data-id="${i.id}" data-linha="${l.chave}" class="${indice % 2 ? 'alternada' : ''} ${marcado ? 'sel' : ''} ${outro ? 'travado' : ''}">
     <td class="sel-col"><input type="checkbox" data-sel="${i.id}" aria-label="Selecionar processo ${esc(i.numero)}" ${marcado ? 'checked' : ''} ${selecionavel(i) ? '' : 'disabled'}></td>
-    <td class="proc-col"><div class="num"><a class="numero-processo" href="#processo/${i.id}" title="Abrir o processo ${esc(i.numero)}">${esc(i.numero)}</a>${tags}</div><div class="sub"${dica(sub)}>${esc(sub)}</div></td>
+    <td class="proc-col"><div class="num"><a class="numero-processo" href="#processo/${i.id}" title="Abrir o processo ${esc(i.numero)}">${esc(i.numero)}</a>${tags}</div>${classe ? `<div class="sub classe"${dica(classe)}>${esc(classe)}</div>` : ''}${juizo ? `<div class="sub juizo"${dica(juizo)}>${esc(juizo)}</div>` : ''}</td>
     <td class="ev-col"><div class="ev"${dica(it.evento)}>${esc(it.evento || '')}</div><div class="sub"${dica(distintivo)}>${[envio ? 'Enviada em ' + esc(envio) : '', esc(distintivo)].filter(Boolean).join(' · ')}</div></td>
     ${ciencia ? `<td class="data ciencia-col" data-rot="Ciência até">${dataPrazo(it.ultimo_dia_ciencia, prazoAtivo && !it.inicio_prazo && !i.ciencia_protocolo)}</td>` : ''}
     <td class="data prazo-col" data-rot="Prazo">${prazo}</td>
@@ -1873,7 +1998,24 @@ function processoParaEnvio(item) {
       ${item.catalogo.sem_ciencia ? '<small class="alerta">Intimação ainda sem ciência: o envio registra a ciência no Projudi ao cumprir o prazo.</small>' : ''}
     </label>
     <label class="check urgencia"><input type="checkbox" data-urgente="${item.id}" aria-label="Pedido de urgência em ${esc(item.numero)}">
-      <span>Pedido de urgência? <small>(envolve pedido de tutela, liminar, arrestos etc.)</small></span></label></div></li>`;
+      <span>Pedido de urgência? <small>(envolve pedido de tutela, liminar, arrestos etc.)</small></span></label></div>
+    <div class="anexos-protocolo"><div class="grade" data-anexos="${item.id}"></div>
+      <label class="anexar-pdf">${icone('file-document-plus-outline')}Adicionar outros documentos (PDF)<input data-anexar="${item.id}" type="file"
+        accept=".pdf,application/pdf" multiple aria-label="Adicionar outros documentos em PDF a ${esc(item.numero)}"></label>
+      <small class="ajuda">Seguem junto com a petição, assinados com o certificado da equipe, com o tipo “Outros” e a descrição digitada.</small></div></li>`;
+}
+
+// Anexo do computador no protocolo (Projudi ou eproc): o tipo é sempre “Outros” e a descrição é obrigatória.
+function linhaAnexoOutros(nome, url, aoRemover, rotulo = 'Outros') {
+  const linha = document.createElement('div');
+  linha.className = 'documento-eproc anexo-outros';
+  linha.innerHTML = `<div class="linha"><a target="_blank" rel="noopener" href="${esc(url)}">${esc(nome)}</a>
+      <span class="tag">${esc(rotulo)}</span><span class="espaco"></span><span class="ajuda" data-estado-anexo></span>
+      <button class="btn peq" type="button" data-remover>Remover</button></div>
+    <label class="campo"><span>Descrição do documento</span><input data-descricao required minlength="3" maxlength="120"
+      placeholder="Ex.: Comprovante de pagamento" aria-label="Descrição de ${esc(nome)}"></label>`;
+  $('[data-remover]', linha).onclick = () => { linha.remove(); aoRemover(); };
+  return linha;
 }
 
 function foraDoProtocolo(itens) {
@@ -1986,7 +2128,7 @@ async function abrirRenunciaEproc(id) {
       <p>${varios ? `Prazos a renunciar (todos os ${p.prazos.length} deste processo):` : 'Prazo a renunciar:'}</p>
       <ul class="lista prazos-renuncia">${p.prazos.map(prazo).join('')}</ul>
       ${p.justificativa ? `<p>${esc(p.justificativa)}</p>` : ''}</section>
-    ${p.abrir ? `<p class="alerta" data-abrir>${varios ? 'Há intimação que ainda não foi aberta' : 'A intimação ainda não foi aberta'} no eproc. O sistema abre o prazo no eproc e, em seguida, lança a renúncia. Se o eproc não permitir abrir (intimação pelo DJEN), nada é renunciado.</p>` : ''}
+    ${p.abrir ? `<p class="alerta" data-abrir>${varios ? 'Há intimação que ainda não foi aberta' : 'A intimação ainda não foi aberta'} no eproc. O sistema abre o prazo no eproc e, em seguida, lança a renúncia. Se o eproc não permitir abrir (intimação pelo DJEN), usa o evento “Ciência, com Renúncia ao Prazo”, que dá a ciência e renuncia num ato só; se o formulário não mostrar o prazo, nada é enviado.</p>` : ''}
     ${p.conferir_cliente ? `<p class="alerta">${p.depende_do_cliente
       ? 'A análise indicou que ainda há uma decisão ou informação pendente do cliente.'
       : 'A análise não registrou se ainda há pendência do cliente.'}</p>
@@ -2065,13 +2207,45 @@ async function abrirProtocoloLote(ids, sistema = S.sistema) {
   enviar.hidden = false;
   enviar.textContent = `Assinar e protocolar ${prontos.length} ${prontos.length === 1 ? 'processo' : 'processos'}`;
   const seletores = $$('select[data-tipo]', corpo);
-  const habilitar = () => { enviar.disabled = seletores.some(el => !el.value); };
+  const anexosProntos = () => $$('.anexo-outros', corpo).every(l => l.dataset.token && $('[data-descricao]', l).value.trim().length >= 3);
+  const habilitar = () => { enviar.disabled = seletores.some(el => !el.value) || !anexosProntos(); };
   seletores.forEach(el => el.addEventListener('change', habilitar));
+  corpo.addEventListener('input', (e) => { if (e.target.matches('[data-descricao]')) habilitar(); });
+  // Outros documentos: sobem ao servidor na hora (o pedido leva o token); a descrição vira o nome no Projudi.
+  for (const campoArquivo of $$('[data-anexar]', corpo)) {
+    const id = Number(campoArquivo.dataset.anexar), lista = $(`[data-anexos="${id}"]`, corpo);
+    campoArquivo.onchange = async () => {
+      for (const f of [...campoArquivo.files]) {
+        if (!f.size || !/\.pdf$/i.test(f.name)) { aviso('Selecione um arquivo PDF com conteúdo.', 'erro'); continue; }
+        const url = URL.createObjectURL(f);
+        const linha = linhaAnexoOutros(f.name, url, () => { URL.revokeObjectURL(url); habilitar(); campoArquivo.focus(); });
+        lista.append(linha);
+        const estado = $('[data-estado-anexo]', linha);
+        estado.textContent = 'Enviando…';
+        habilitar();
+        try {
+          const dados = new FormData();
+          dados.append('arquivo', f, f.name);
+          const r = await POST(`/api/processos/${id}/protocolo/anexos`, dados);
+          linha.dataset.token = r.token;
+          estado.textContent = '';
+          $('[data-descricao]', linha).focus();
+        } catch (err) {
+          linha.remove();
+          URL.revokeObjectURL(url);
+          aviso(`${f.name}: ${err.message}`, 'erro');
+        }
+        habilitar();
+      }
+      campoArquivo.value = '';
+    };
+  }
   habilitar();
   enviar.onclick = async () => {
     if (enviar.disabled) return;
     const itens = prontos.map(({ id, versao, assinatura, catalogo }) => ({ id, versao, assinatura, catalogo_token: catalogo.token,
-      tipo: $(`[data-tipo="${id}"]`, corpo).value, urgente: $(`[data-urgente="${id}"]`, corpo).checked }));
+      tipo: $(`[data-tipo="${id}"]`, corpo).value, urgente: $(`[data-urgente="${id}"]`, corpo).checked,
+      anexos: $$(`[data-anexos="${id}"] .anexo-outros`, corpo).map(l => ({ token: l.dataset.token, descricao: $('[data-descricao]', l).value.trim() })) }));
     enviar.disabled = true;
     enviar.textContent = 'Enfileirando…';
     $$('select, input', corpo).forEach(el => { el.disabled = true; });
@@ -2170,7 +2344,7 @@ function intimacaoHtml(it, proj, d, ato) {
     : (aberta ? 'Com prazo em aberto' : 'Pendente de citação/intimação');
   const meta = proj
     ? [['Situação', situacao], ['Enviada em', soData(it.data_envio)], ['Ciência até', soData(it.ultimo_dia_ciencia)], ['Prazo', [soData(it.inicio_prazo), soData(it.final_prazo)].filter(Boolean).join(' a ')], ['Destinatário', it.destino]]
-    : [['Situação', situacao], ['Enviada em', soData(it.data_envio)], ['Ciência até', soData(it.ultimo_dia_ciencia)], ['Prazo', it.prazo], ['Início do prazo', soData(it.inicio_prazo)], ['Final do prazo', soData(it.final_prazo)], ['Classe', it.classe], ['Assunto', it.assunto], ['Juízo', it.juizo]];
+    : [['Situação', situacao], ['Enviada em', soData(it.data_envio)], ['Ciência até', soData(it.ultimo_dia_ciencia)], ['Prazo', it.prazo], ['Início do prazo', soData(it.inicio_prazo)], ['Final do prazo', soData(it.final_prazo)], ['Classe', capitalizar(it.classe)], ['Assunto', it.assunto], ['Juízo', nomeJuizo(d?.capa?.juizo || it.juizo, d?.sistema || 'eproc')]];
   const linhas = proj ? ((it.linhas && it.linhas.length) ? it.linhas.join(' · ') : it.parte_juizo) : '';
   return `<div class="intim"><div class="ev">${esc(it.evento || '(sem descrição)')}</div>
     ${linhas ? `<div class="partes-intim">${esc(linhas)}</div>` : ''}
@@ -2192,10 +2366,8 @@ async function paginaProcesso(id, aba) {
   S.abaProcesso = Object.hasOwn(ABAS_PROCESSO, aba || '') ? aba : '';
   S.assinaturaProcesso = '';
   $('#principal').innerHTML = `<div class="pagina-processo" id="pagina-processo">
-      <nav class="trilha" aria-label="Navegação"><a href="#intimacoes" id="voltar-lista">${icone('arrow-left')}Voltar às intimações</a></nav>
       <div id="proc-conteudo"><p class="estado-lista" role="status">${icone('loading')}Carregando o processo…</p></div></div>`;
   const raiz = $('#pagina-processo');
-  $('#voltar-lista').onclick = () => { S.voltarPara = id; };
   raiz.addEventListener('click', async (e) => {
     // Guarda só a escolha da pessoa (o evento "toggle" também dispara quando a seção já nasce aberta).
     const resumo = e.target.closest('details[data-dobravel] > summary');
@@ -2234,7 +2406,7 @@ async function carregarProcesso(silencioso = false) {
   } catch (e) {
     if (!silencioso && S.processo === id && S.pagina === 'processo') {
       const conteudo = $('#proc-conteudo');
-      conteudo.innerHTML = `<p class="alerta erro" role="alert">${esc(e.message)}</p><div class="linha"><button class="btn" data-repetir>Tentar novamente</button><a class="btn" href="#intimacoes">Voltar às intimações</a></div>`;
+      conteudo.innerHTML = `<p class="alerta erro" role="alert">${esc(e.message)}</p><div class="linha"><button class="btn" data-repetir>Tentar novamente</button></div>`;
       $('[data-repetir]', conteudo).onclick = () => carregarProcesso();
     }
   } finally {
@@ -2325,7 +2497,8 @@ function cabecalhoProcesso(d) {
   const meu = d.bloqueado_por === S.eu.id;
   const partes = res.cliente ? res.cliente + (res.parte_contraria ? ' × ' + res.parte_contraria : '')
     : proj ? ((it.linhas || [])[0] || it.parte_juizo || '') : '';
-  const juizo = proj ? ((it.linhas || [])[1] || '') : [it.classe, it.juizo].filter(Boolean).join(' · ');
+  const juizo = [capitalizar(d.capa?.classe || (proj ? '' : it.classe)), nomeJuizo(d.capa?.juizo || (proj ? it.linhas?.[1] : it.juizo), d.sistema)]
+    .filter(Boolean).join(' · ');
   const prazoAtivo = d.presente && (!proj || (!d.protocolo && d.estado_renuncia !== 'cumprido'));
   const datas = [];
   if (it.final_prazo) {
@@ -2915,7 +3088,7 @@ function paginaAprendizado() {
         e as regras que já conhece, redige o texto completo e detalhado e escolhe o escopo. Só o texto redigido por ela é cadastrado.</p>
       <div class="linha acoes-regra"><button type="submit" class="btn primario" id="criar-regra">${icone('bookmark-plus-outline')}Gerar nova regra</button>
         <span class="muted" id="estado-regra" role="status"></span></div></form>`)
-    + cartao('Regras cadastradas', '<div id="lista-regras" class="lista-regras"><p class="vazio" role="status">Carregando as regras…</p></div>', {
+    + cartao('Regras cadastradas', `<div id="lista-regras" class="lista-regras">${esqueleto(3, 'Carregando as regras…')}</div>`, {
       extra: `<span class="muted" id="qtd-regras" role="status"></span><div class="espaco"></div>
         <a class="btn peq" href="/api/regras/exportar">${icone('download-outline')}Exportar (.md)</a>`, classe: 'rente' });
   $('#form-regra').onsubmit = async (e) => {
@@ -3276,7 +3449,7 @@ function renderConfig() {
       ${adm ? '<div class="linha"><button class="btn primario" data-cfg-acao="salvar-geral">Salvar</button></div>' : ''}
       ${c.soffice ? '' : '<div class="alerta erro">O servidor não está conseguindo gerar PDF (LibreOffice ausente). As peças sairão só em Word (DOCX).</div>'}
     </div></div>
-    </div>${adm ? `${painel('equipe')}<div id="equipe"><p class="estado-lista" role="status">${icone('loading')}Carregando a equipe…</p></div></div>` : ''}`;
+    </div>${adm ? `${painel('equipe')}<div id="equipe">${esqueleto(3, 'Carregando a equipe…')}</div></div>` : ''}`;
   atualizarIAConfig = ligarIA(c);
   mostrarAreaConfig(S.abaConfig);
   $('#cfg').onclick = acaoConfig;

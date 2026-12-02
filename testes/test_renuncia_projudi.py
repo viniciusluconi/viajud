@@ -221,7 +221,7 @@ def teste():
             botoes.nth(1).click()
             expect(modal.locator(".intim .ev")).to_have_text(ACORDO)
             modal.get_by_role("button", name="Fechar", exact=True).click()
-            pag.locator("#voltar-lista").click()
+            pag.go_back()
             # Na lista e no cabeçalho, a peça continua com Protocolo em destaque e Renunciar em Mais ações.
             com_peca = pag.locator(f'tr[data-id="{ids[9]}"]').first
             expect(com_peca.locator('.acao-principal')).to_have_text('Protocolar')
@@ -237,7 +237,7 @@ def teste():
             cab.get_by_role('menuitem', name='Escolher o prazo a renunciar').click()
             expect(pag.get_by_role('tab', name='Intimações')).to_have_attribute('aria-selected', 'true')
             expect(pag.locator('#pagina-processo [data-acao="renunciar"][data-chave]')).to_have_count(2)
-            pag.locator('#voltar-lista').click()
+            pag.go_back()
             assert not db.todos("SELECT id FROM renuncias_projudi")
             assert all(not c.abertos and not c.enviados for c in casos)
             # Sem peça e com pendência do cliente: ação visível, envio protegido por confirmação adicional.
@@ -291,7 +291,7 @@ def teste():
             modal.get_by_role("button", name="Confirmar renúncia deste prazo").click()
             d = aguardar(equipe, f"/api/processos/{ids[0]}")
             assert d["estado_renuncia"] == "cumprido" and casos[0].enviados == [1, 2], (d["mensagem"], d["renuncias"])
-            pag.locator("#voltar-lista").click()
+            pag.go_back()
             expect(pag.locator("#tbody tr").first).to_be_visible()
             expect(linhas).to_have_count(0)                 # todos os prazos renunciados: o processo sai da lista
             assert all(i["id"] != ids[0] for i in equipe.get("/api/fila?sistema=projudi").json()["itens"])

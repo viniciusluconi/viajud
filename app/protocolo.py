@@ -10,7 +10,7 @@ import unicodedata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import certificado, db, sistemas
+from . import anexos_protocolo, certificado, db, sistemas
 from .config import SAIDA
 from .projudi_protocolo import ErroPortal, consultar_catalogo, cumprir_prazo, numero_conferido
 
@@ -282,16 +282,20 @@ def iniciar(pid, dados, usuario):
         urgente = dados.get("urgente", False)
         if not isinstance(urgente, bool):
             raise ErroProtocolo("Confira a marcação do pedido de urgência.")
+        try:
+            anexos = anexos_protocolo.validar(pid, usuario, dados.get("anexos"), [p.name for p in documentos(processo)])
+        except anexos_protocolo.ErroAnexo as e:
+            raise ErroProtocolo(str(e)) from None
         agora = db.agora()
         msg = "Aguardando o navegador para assinar e protocolar."
         con.execute("""INSERT INTO protocolos_projudi(processo_id, assinatura, versao, usuario_id, titular, digital,
-                       tipo, urgente, estado, mensagem, atualizado_em) VALUES (?,?,?,?,?,?,?,?,'preparando',?,?)
+                       tipo, urgente, anexos, estado, mensagem, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,'preparando',?,?)
                        ON CONFLICT(processo_id, assinatura) DO UPDATE SET versao=excluded.versao,
                        usuario_id=excluded.usuario_id, titular=excluded.titular, digital=excluded.digital,
-                       tipo=excluded.tipo, urgente=excluded.urgente, estado='preparando', mensagem=excluded.mensagem,
-                       atualizado_em=excluded.atualizado_em""",
+                       tipo=excluded.tipo, urgente=excluded.urgente, anexos=excluded.anexos, estado='preparando',
+                       mensagem=excluded.mensagem, atualizado_em=excluded.atualizado_em""",
                     (pid, assinatura, processo["versao"], usuario["id"], cert["titular"], cert["digital"], tipo,
-                     int(urgente), msg, agora))
+                     int(urgente), db.json_texto(anexos), msg, agora))
         prot = con.execute("SELECT id FROM protocolos_projudi WHERE processo_id=? AND assinatura=?",
                            (pid, assinatura)).fetchone()["id"]
         con.execute("UPDATE processos SET status='protocolando', mensagem=?, bloqueado_por=?, "
@@ -390,9 +394,20 @@ def executar(nav, prot):
 
     try:
         p = pipeline.carregar(r["processo_id"])
+        anexos = db.json_carregar(r["anexos"], []) or []
         with TemporaryDirectory(prefix="fl-projudi-") as tmp:
             etapa("Assinando os PDFs com o certificado da equipe.")
-            assinados = certificado.assinar(documentos(p), Path(tmp), r["digital"])
+            # Anexos do computador: com o nome da descrição, assinados junto com a peça e incluídos como «Outros».
+            pasta_anexos = Path(tmp) / "anexos"
+            pasta_anexos.mkdir()
+            copias = []
+            for a in anexos:
+                destino = pasta_anexos / a["arquivo"]
+                destino.write_bytes(anexos_protocolo.arquivo(a).read_bytes())
+                copias.append(destino)
+            todos = certificado.assinar([*documentos(p), *copias], Path(tmp), r["digital"])
+            assinados, extras = todos[:len(todos) - len(copias)], todos[len(todos) - len(copias):]
+            descricoes = [(e, a["descricao"]) for e, a in zip(extras, anexos)]
             etapa("Localizando a intimação na Mesa do Advogado.")
             tipo = TIPOS.get(r["tipo"]) or db.json_carregar(r["tipo"], {})
             if isinstance(tipo, dict) and re.fullmatch(r"[0-9]{1,24}", str(tipo.get("codigo", ""))) and tipo.get("nome"):
@@ -405,8 +420,10 @@ def executar(nav, prot):
             if not alvo or not alvo["intimacoes"]:
                 raise ErroProtocolo("A intimação selecionada não consta na Mesa do Advogado.")
             cumprir_prazo(nav, alvo, tipo, assinados, etapa, recebido, ja_lida=lida,
-                          urgente=bool(r["urgente"]))
-    except (ErroPortal, ErroProtocolo, certificado.ErroCertificado, sistemas.ErroSistema) as e:
+                          urgente=bool(r["urgente"]), extras=descricoes)
+        anexos_protocolo.apagar(anexos)
+    except (ErroPortal, ErroProtocolo, certificado.ErroCertificado, sistemas.ErroSistema,
+            anexos_protocolo.ErroAnexo) as e:
         _falhar(prot, str(e))
     except Exception:
         # Erros do navegador podem incluir URLs de sessão. A etapa persistida identifica a operação.

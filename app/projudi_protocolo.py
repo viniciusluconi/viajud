@@ -80,6 +80,24 @@ def _destino_do_ato(ato, linhas):
             return next(iter(por_datas))
 
 
+def _guardar_diagnostico(tela, sufixo):
+    """Guarda o HTML dos quadros abertos do Projudi (para ajustar a automação); nunca derruba a operação."""
+    try:
+        from .config import DIAGNOSTICO
+        import datetime
+        partes = []
+        for fr in tela.frames(todas=True):
+            try:
+                partes.append(f"<!-- {urlsplit(fr.url).path} -->\n" + fr.content())
+            except Exception:  # noqa: BLE001
+                pass
+        marca = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        DIAGNOSTICO.mkdir(parents=True, exist_ok=True)
+        (DIAGNOSTICO / f"projudi_{marca}_{sufixo}.html").write_text("\n".join(partes), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _nome_de_anexo(nome):
     # O Projudi extrai o PDF do .p7s e simplifica acentos e separadores no nome.
     base = re.sub(r"\.p7[sz]$", "", nome.casefold().strip())
@@ -563,24 +581,69 @@ class Tela:
                     if _mesmos_anexos(anexos, lote) or _mesmos_anexos(anexos, anteriores + lote):
                         return True
 
-    def incluir(self, tipo, documentos):
+    def classificar_anexos(self, lote, descricoes):
+        """No quadro de envio do Projudi (upload.do), antes de confirmar: o tipo «Outros» e a descrição digitada em cada
+        anexo do computador. Sem a opção «Outros» na linha do arquivo, nada é confirmado (a página fica no diagnóstico)."""
+        alvos = [[_nome_de_anexo(p.name), descricoes[p]] for p in lote]
+        for fr in self.frames():
+            if urlsplit(fr.url).path != "/projudi/upload.do" or not _anexos_do_quadro(fr):
+                continue
+            faltando = fr.evaluate(r"""alvos => {
+                const simples = t => t.toLowerCase().replace(/\.p7[sz]$/, '').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '')
+                  .normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+                const linhas = [...document.querySelectorAll('tr')].filter(r => [...r.querySelectorAll('a[href]')]
+                  .some(a => a.origin === location.origin && a.pathname === '/projudi/upload.do'));
+                const faltando = [];
+                for (const [nome, descricao] of alvos) {
+                  const linha = linhas.find(r => simples([...r.querySelectorAll('a[href]')]
+                    .find(a => a.pathname === '/projudi/upload.do').innerText) === nome);
+                  const tipo = linha && [...linha.querySelectorAll('select')].find(s => [...s.options].some(o => /^\s*outros?\s*$/i.test(o.text)));
+                  if (!tipo) { faltando.push(nome); continue; }
+                  tipo.value = [...tipo.options].find(o => /^\s*outros?\s*$/i.test(o.text)).value;
+                  tipo.dispatchEvent(new Event('change', { bubbles: true }));
+                  const campo = [...linha.querySelectorAll('input[type=text], input:not([type]), textarea')].find(e => !e.disabled && !e.readOnly);
+                  if (campo) {
+                    campo.value = descricao;
+                    campo.dispatchEvent(new Event('input', { bubbles: true }));
+                    campo.dispatchEvent(new Event('change', { bubbles: true }));
+                  }
+                }
+                return faltando;
+            }""", alvos)
+            if faltando:
+                break
+            return
+        _guardar_diagnostico(self, "anexos")
+        raise ErroPortal("O Projudi não ofereceu o tipo «Outros» para os anexos. Nada foi protocolado.")
+
+    def incluir(self, tipo, documentos, extras=()):
+        descricoes = dict(extras)
+        incluir_lotes = [(list(documentos), False)] + ([(list(descricoes), True)] if descricoes else [])
         incluidos = []
         if any(_anexos_do_quadro(fr) for fr in self.frames()
                if self.controle("Concluir movimento", fr, incluir_desabilitados=True)):
             raise ErroPortal("O formulário de cumprimento já contém anexos. Confira os arquivos no Projudi.")
-        while len(incluidos) < len(documentos):
-            self.selecionar_tipo(tipo)
-            self.clicar("Adicionar")
-            campo = self.aguardar(self.entrada_arquivo, "seleção dos documentos assinados")
-            restantes = documentos[len(incluidos):]
-            lote = restantes if campo.get_attribute("multiple") is not None else restantes[:1]
-            upload_projudi = campo.evaluate("e => e.ownerDocument.location.pathname") == "/projudi/upload.do"
-            campo.set_input_files([str(p) for p in lote])
-            if upload_projudi:
-                self.aguardar(lambda: self.upload_assinado(lote, incluidos), "validação dos arquivos assinados no Projudi", limite=90)
-            self.clicar("Confirmar inclusão")
-            incluidos.extend(lote)
-            self.aguardar(lambda: self.documentos_incluidos(incluidos), "inclusão de " + ", ".join(p.name for p in lote))
+        # Primeiro a peça e o demonstrativo; depois, num envio à parte, os anexos do computador (tipo «Outros»).
+        for grupo, anexos in incluir_lotes:
+            feitos = 0
+            while feitos < len(grupo):
+                self.selecionar_tipo(tipo)
+                self.clicar("Adicionar")
+                campo = self.aguardar(self.entrada_arquivo, "seleção dos documentos assinados")
+                restantes = grupo[feitos:]
+                lote = restantes if campo.get_attribute("multiple") is not None else restantes[:1]
+                upload_projudi = campo.evaluate("e => e.ownerDocument.location.pathname") == "/projudi/upload.do"
+                if anexos and not upload_projudi:
+                    raise ErroPortal("O Projudi não ofereceu a classificação dos anexos. Nada foi protocolado.")
+                campo.set_input_files([str(p) for p in lote])
+                if upload_projudi:
+                    self.aguardar(lambda: self.upload_assinado(lote, incluidos), "validação dos arquivos assinados no Projudi", limite=90)
+                if anexos:
+                    self.classificar_anexos(lote, descricoes)
+                self.clicar("Confirmar inclusão")
+                incluidos.extend(lote)
+                feitos += len(lote)
+                self.aguardar(lambda: self.documentos_incluidos(incluidos), "inclusão de " + ", ".join(p.name for p in lote))
 
     def recibo(self):
         if self.recibo_alerta:
@@ -637,7 +700,7 @@ def consultar_catalogo(nav, alvo):
         _, _, itens = tela.abrir_catalogo_movimentos()
         return itens
 
-def cumprir_prazo(nav, alvo, tipo, documentos, etapa, recebido, ja_lida=False, urgente=False):
+def cumprir_prazo(nav, alvo, tipo, documentos, etapa, recebido, ja_lida=False, urgente=False, extras=()):
     caminho = caminho_autos(alvo)
     if not CNJ.fullmatch(alvo["numero"]):
         raise ErroPortal("O link do processo na Mesa do Advogado é inválido.")
@@ -655,7 +718,7 @@ def cumprir_prazo(nav, alvo, tipo, documentos, etapa, recebido, ja_lida=False, u
         else:
             prazo = tela.aguardar(lambda: tela.controle_prazo(alvo), "Cumprir prazo")
             prazo.click(timeout=10000)
-        tela.incluir(tipo, documentos)
+        tela.incluir(tipo, documentos, extras)
         tela.marcar_urgencia(urgente)
         concluir = tela.aguardar(lambda: tela.controle("Concluir movimento"), "Concluir movimento")
         cabecalho = concluir.evaluate("e => e.ownerDocument.body.innerText")

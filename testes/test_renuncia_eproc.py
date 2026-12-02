@@ -113,6 +113,7 @@ def principal():
         "6": criar_caso(6),                                                    # resposta perdida: conferir
         "7": criar_caso(7, "nova", {}),                                        # sem análise
         "8": criar_caso(8),                                                    # eproc sem o evento de renúncia
+        "9": criar_caso(9, pendente=True),                                     # DJEN e o prazo fora do formulário
     }
     casos["5"]["pendentes"] = '<tr><td><input name="hdnDoc" value="900"></td></tr>'
     lista = {"nao_apto": False, "aberturas": []}
@@ -150,15 +151,17 @@ def principal():
             return route.fulfill(body="<resultado/>")
         if acao == "processo_movimento_consultar":
             eventos = ["PETIÇÃO"] if caso_id == "8" else EVENTOS
+            prazo = "" if caso_id == "9" else PRAZO.replace("DIA", DIA)      # 9: o prazo não aberto não aparece
             html = (FORM.replace("CASO", caso_id).replace("NUMERO", numero).replace("PENDENTES", c["pendentes"])
-                    .replace("PRAZO", json.dumps(PRAZO.replace("DIA", DIA))).replace("EVENTOS", json.dumps(eventos)))
+                    .replace("PRAZO", json.dumps(prazo)).replace("EVENTOS", json.dumps(eventos)))
         elif acao in ("processo_selecionar", "protocolar"):
             if acao == "protocolar":
                 assert req.method == "POST"
                 c["envios"].append(parse_qs(req.post_data, keep_blank_values=True))
             evento = ""
             if c["envios"] and not c["perder"]:
-                evento = '<tr id="trEvento9"><td>9</td><td></td><td>RENÚNCIA AO PRAZO - Refer. ao Evento: 6</td></tr>'
+                nome = c["envios"][-1]["evento"][0]
+                evento = f'<tr id="trEvento9"><td>9</td><td></td><td>{nome} - Refer. ao Evento: 6</td></tr>'
             html = (f'<span id="txtNumProcesso">{numero}</span><table id="tblEventos">{evento}'
                     '<tr id="trEvento6"><td>6</td><td></td><td>Intimação</td></tr></table>'
                     f'<a href="?acao=processo_movimento_consultar&caso={caso_id}">Movimentar/Peticionar</a>')
@@ -287,13 +290,21 @@ def principal():
         assert r["estado"] == "cumprido" and r["ciencia"] == 1 and r["recibo"] == "Evento 9", r["mensagem"]
         assert lista["aberturas"] == [["3"]] and casos["3"]["envios"][0]["prazos"] == ["6"]
 
-        # DJEN: o eproc não deixa abrir; nada é renunciado e a intimação continua pendente.
+        # DJEN: o eproc não deixa abrir; a renúncia vai por "Ciência, com Renúncia ao Prazo", com o prazo marcado.
         lista["nao_apto"] = True
         assert renunciar(4).status_code == 202
         r = aguardar(4)
+        assert r["estado"] == "cumprido" and not r["ciencia"] and r["recibo"] == "Evento 9", r["mensagem"]
+        assert r["evento"] == "CIÊNCIA, COM RENÚNCIA AO PRAZO" and processo(4)["status"] == "sem_peca"
+        [envio] = casos["4"]["envios"]
+        assert envio["evento"] == ["CIÊNCIA, COM RENÚNCIA AO PRAZO"] and envio["prazos"] == ["6"] and envio["documentos"] == [""]
+        # DJEN sem o prazo no formulário: nada é enviado, a página fica no diagnóstico e dá para tentar de novo.
+        assert renunciar(9).status_code == 202
+        r = aguardar(9)
         assert r["estado"] == "falhou" and not r["ciencia"] and "DJEN" in r["mensagem"], r["mensagem"]
-        assert not casos["4"]["envios"] and processo(4)["status"] == "sem_peca"
-        assert processo(4)["renuncia_eproc"]["pode"]        # pode tentar de novo depois
+        assert not casos["9"]["envios"] and processo(9)["status"] == "sem_peca" and processo(9)["renuncia_eproc"]["pode"]
+        from app.config import DIAGNOSTICO
+        assert list(DIAGNOSTICO.glob("eproc_*_renuncia.html"))
 
         # PDF esquecido na seleção do eproc: seguiria junto com a renúncia; nada é enviado.
         assert renunciar(5).status_code == 202
@@ -315,8 +326,8 @@ def principal():
         assert cliente.post(conferir, headers=H, json={"confirmacao": "abc"}).status_code == 400
         assert cliente.post(conferir, headers=H, json={"confirmacao": "Evento 9"}).is_success
         assert processo(6)["protocolo"] == "Evento 9"
-        assert not {1, 2, 3, 6} & {i["id"] for i in cliente.get("/api/fila?sistema=eproc", headers=H).json()["itens"]}
-        print("OK: renúncia ao prazo no eproc pela tela e pela API, pendência do cliente, abertura, DJEN, PDF pendente, "
+        assert not {1, 2, 3, 4, 6} & {i["id"] for i in cliente.get("/api/fila?sistema=eproc", headers=H).json()["itens"]}
+        print("OK: renúncia ao prazo no eproc pela tela e pela API, pendência do cliente, abertura, DJEN (ciência com renúncia), PDF pendente, "
               "evento ausente e conferência.")
     finally:
         nav.executar("sair")

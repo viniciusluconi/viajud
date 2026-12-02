@@ -3,7 +3,8 @@
 O eproc não tem um botão próprio: a renúncia é o evento "Renúncia ao Prazo" do formulário Movimentar/Peticionar,
 lançado sem documentos e com os prazos marcados. Um pedido encerra de uma vez todos os prazos do processo que estão
 na lista do Painel do Advogado (o formulário aceita vários). A intimação ainda pendente tem o prazo aberto antes
-("Abrir Prazo"), como no protocolo da petição.
+("Abrir Prazo"), como no protocolo da petição; se o eproc não deixar abrir (DJEN), a renúncia vai pelo evento
+"Ciência, com Renúncia ao Prazo", desde que o formulário mostre o prazo da intimação.
 
 O registro fica em protocolos_eproc (renuncia=1): o histórico, a conferência do resultado incerto e a saída da lista
 na hora são os mesmos da petição protocolada. Vale para análises concluídas, com ou sem peça.
@@ -148,7 +149,8 @@ def executar(nav, r):
         p = pipeline.carregar(r["processo_id"])
         etapa("Localizando o processo nas listas de intimações do eproc.")
         alvo = eproc._abrir_pendentes(nav, prot, p, r["assinatura"], etapa, renuncia=True)
-        seq, evento = portal.renunciar(nav, alvo, json.loads(r["prazos"]), etapa)
+        ciencia = alvo.pop("prazo_nao_aberto", False)     # DJEN: "Ciência, com Renúncia ao Prazo"
+        seq, evento = portal.renunciar(nav, alvo, json.loads(r["prazos"]), etapa, ciencia, eproc._diagnostico_pendentes)
         with db.conexao() as con:
             con.execute("UPDATE protocolos_eproc SET evento=? WHERE id=?", (evento, prot))
             atual = con.execute("SELECT * FROM protocolos_eproc WHERE id=? AND estado='enviando'", (prot,)).fetchone()

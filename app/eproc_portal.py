@@ -495,6 +495,9 @@ def peticionar(nav, alvo, evento, prazos, documentos, pasta, etapa, substituir=(
 # advogados do TJSP e do TJMG: "Renúncia ao Prazo", com os prazos marcados e nenhum documento). O nome exato varia
 # entre tribunais e versões; o evento é escolhido pela lista que o próprio eproc oferece no processo.
 RE_EVENTO_RENUNCIA = re.compile(r"ren[uú]ncia\s+(?:ao|de|do)\s+prazos?", re.I)
+# Intimação que o eproc não deixa abrir (DJEN, ainda sem prazo aberto): "Ciência, com Renúncia ao Prazo" dá a ciência e
+# renuncia num ato só (InfoEproc nº 98 do TJSP). Só é usado se o formulário mostrar o prazo dessa intimação.
+RE_EVENTO_CIENCIA_RENUNCIA = re.compile(r"ci[eê]ncia\s*,?\s*com\s+ren[uú]ncia\s+(?:ao|de|do)\s+prazos?", re.I)
 RE_CONFIRMA_RENUNCIA = r"(?:o peticionamento|a movimentação|a renúncia(?: ao prazo)?)"
 
 
@@ -503,13 +506,14 @@ def _simples(texto):
     return " ".join("".join(c for c in texto if not unicodedata.combining(c)).split())
 
 
-def renunciar(nav, alvo, prazos, etapa):
-    """Lança a renúncia aos prazos indicados e devolve (sequência do evento nos autos, nome do evento usado)."""
+def renunciar(nav, alvo, prazos, etapa, ciencia=False, diagnostico=lambda html, sufixo: None):
+    """Lança a renúncia aos prazos indicados e devolve (sequência do evento nos autos, nome do evento usado).
+    `ciencia`: a intimação ainda não tem prazo aberto (DJEN); usa "Ciência, com Renúncia ao Prazo"."""
     with _formulario(nav, alvo) as (pag, ultimo):
-        return _enviar_renuncia(pag, alvo, ultimo, prazos, etapa)
+        return _enviar_renuncia(pag, alvo, ultimo, prazos, etapa, ciencia, diagnostico)
 
 
-def _enviar_renuncia(pag, alvo, ultimo, prazos, etapa):
+def _enviar_renuncia(pag, alvo, ultimo, prazos, etapa, ciencia=False, diagnostico=lambda html, sufixo: None):
     numero = alvo["numero"]
     avisos = []
     envio_final = False
@@ -525,11 +529,18 @@ def _enviar_renuncia(pag, alvo, ultimo, prazos, etapa):
     try:
         if not prazos:
             raise ErroPortal("Nenhum prazo foi indicado para a renúncia.")
-        etapa("Escolhendo o evento de renúncia ao prazo no eproc.")
-        nomes = [e for e in _opcoes(pag, "txtEvento", "lblListarEvento") if RE_EVENTO_RENUNCIA.fullmatch(e.strip())
-                 and not re.search(r"ci[eê]ncia", e, re.I)]
+        etapa("Escolhendo o evento de ciência com renúncia ao prazo no eproc." if ciencia
+              else "Escolhendo o evento de renúncia ao prazo no eproc.")
+        if ciencia:
+            nomes = [e for e in _opcoes(pag, "txtEvento", "lblListarEvento") if RE_EVENTO_CIENCIA_RENUNCIA.fullmatch(e.strip())]
+            nome_evento = "“Ciência, com Renúncia ao Prazo”"
+        else:
+            nomes = [e for e in _opcoes(pag, "txtEvento", "lblListarEvento") if RE_EVENTO_RENUNCIA.fullmatch(e.strip())
+                     and not re.search(r"ci[eê]ncia", e, re.I)]
+            nome_evento = "de renúncia ao prazo"
         if len(nomes) != 1:
-            raise ErroPortal("O eproc não ofereceu um único evento de renúncia ao prazo neste processo. Nada foi enviado.")
+            _guardar_pendentes(pag, diagnostico, "renuncia")
+            raise ErroPortal(f"O eproc não ofereceu um único evento {nome_evento} neste processo. Nada foi enviado.")
         evento = nomes[0]
         _escolher(pag, "txtEvento", "lblListarEvento", evento, aberto=True)
         if not pag.locator("#hdnEvento").input_value():
@@ -537,6 +548,11 @@ def _enviar_renuncia(pag, alvo, ultimo, prazos, etapa):
         try:
             _marcar_prazos(pag, prazos, marcar=True)
         except ErroPortal:
+            _guardar_pendentes(pag, diagnostico, "renuncia")
+            if ciencia:
+                raise ErroPortal("O eproc não permite abrir este prazo (intimação pelo DJEN) e o formulário não mostra "
+                                 "o prazo para a ciência com renúncia. Nada foi enviado. Tente de novo depois que o "
+                                 "prazo abrir.") from None
             raise ErroPortal("O formulário do eproc não mostra todos os prazos deste processo para a renúncia. "
                              "Nada foi enviado.") from None
         # Os PDFs que estiverem na seleção seguiriam junto com a renúncia.
