@@ -446,30 +446,14 @@ async function carregarRecentesChat() {
   } catch { /* o menu fica só com o "+" de nova conversa */ }
 }
 
-// ------------------------------------------------------------------ resumo do dia (chat geral sem conversa)
+// ------------------------------------------------------------------ resumo do dia (só para as sugestões do chat geral)
 async function carregarResumoChat() {
   try {
     const r = await GET('/api/chat/resumo', true);
     if (CHAT.modo !== 'geral') return;
     CHAT.resumo = r;
     if (!CHAT.atual && !CHAT.viva) renderMensagensChat();
-  } catch { /* sem o resumo, a página fica só com a caixa de conversa */ }
-}
-
-function htmlResumoChat() {
-  const r = CHAT.resumo;
-  if (!r) return '<div class="chat-resumo carregando" aria-hidden="true"></div>';
-  const grupo = (chave, titulo, simbolo, vazio) => {
-    const g = r[chave];
-    const itens = g.itens.map(i => `<li><a href="#processo/${i.id}">${esc(i.numero)}</a>
-        <small>${esc(i.detalhe || '')}</small>${i.prazo && chave !== 'prontas' ? `<span class="cr-prazo">${esc(i.prazo.slice(0, 5))}</span>` : ''}</li>`).join('');
-    return `<section class="cr-grupo"><a class="cr-cab" href="#intimacoes/${TODAS}">${icone(simbolo)}<span>${titulo}</span><strong>${g.total}</strong></a>
-      ${itens ? `<ul>${itens}</ul>` : `<p>${vazio}</p>`}${g.total > g.itens.length ? `<a class="cr-mais" href="#intimacoes/${TODAS}">e mais ${g.total - g.itens.length}</a>` : ''}</section>`;
-  };
-  return `<div class="chat-resumo" aria-label="Resumo do dia">
-    ${grupo('novas', 'Intimações novas', 'email-outline', 'Nenhuma intimação nova.')}
-    ${grupo('prazos', 'Prazos próximos', 'calendar-remove-outline', 'Nenhum prazo nos próximos dias.')}
-    ${grupo('prontas', 'Prontas para protocolar', 'file-sign', 'Nenhuma peça esperando protocolo.')}</div>`;
+  } catch { /* sem o resumo, ficam as sugestões padrão */ }
 }
 
 // ------------------------------------------------------------------ todas as conversas (#chat/todas)
@@ -711,7 +695,6 @@ function htmlVazioChat() {
     return `<div class="chat-vazio geral">
         <h2>${icone('chat')}${nome ? `Olá, ${esc(nome)}. Como posso ajudar?` : 'Como posso ajudar?'}</h2>
         <p>Intimações, prazos e processos do escritório. Use <strong>@</strong> para citar um processo.</p>
-        ${htmlResumoChat()}
       </div>`;
   }
   return `<div class="chat-vazio">

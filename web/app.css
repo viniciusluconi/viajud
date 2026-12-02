@@ -1397,30 +1397,11 @@ a.ce-titulo:hover { text-decoration: none; }
 .chat-modal-pdf > .cab .linha { flex: none; flex-wrap: nowrap; }
 .chat-modal-pdf > .corpo { flex: 1; min-height: 0; display: flex; padding: 0; overflow: hidden; }
 .chat-modal-pdf .visualizador { display: flex; flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; box-shadow: none; }
-/* Chat geral (página inicial): título da conversa, resumo do dia, menções com @ e a lista de conversas. */
+/* Chat geral (página inicial): título da conversa, menções com @ e a lista de conversas. */
 .chat-titulo { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px;
   font-weight: 500; }
 .chat-titulo:empty { display: none; }
 .chat-vazio.geral { gap: 10px; }
-.chat-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; margin-top: 14px;
-  text-align: left; }
-.chat-resumo.carregando { min-height: 120px; }
-.cr-grupo { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border);
-  border-radius: 14px; background: var(--card, var(--background)); }
-.cr-cab { display: flex; align-items: center; gap: 6px; color: var(--foreground); font-size: 13px; font-weight: 500;
-  text-decoration: none; }
-.cr-cab:hover { text-decoration: none; color: var(--texto-primario); }
-.cr-cab > span { flex: 1; min-width: 0; }
-.cr-cab .icone-mdi { flex: none; font-size: 15px; color: var(--muted-foreground); }
-.cr-cab strong { font-size: 15px; font-variant-numeric: tabular-nums; }
-.cr-grupo ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.cr-grupo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; font-size: 12.5px; }
-.cr-grupo li a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cr-grupo li small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground);
-  font-size: 11.5px; }
-.cr-prazo { grid-column: 2; grid-row: 1; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.cr-grupo p { margin: 0; color: var(--muted-foreground); font-size: 12.5px; }
-.cr-mais { font-size: 12px; }
 .chat-pe { position: sticky; }
 .chat-mencoes { position: absolute; left: 0; right: 0; bottom: calc(100% - 4px); z-index: 5; display: grid; max-height: 280px;
   overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 14px; background: var(--popover, var(--background));
@@ -1471,7 +1452,6 @@ a.chat-mencao:hover { text-decoration: underline; }
   .chat-modal-pdf { width: calc(100% - 12px); height: calc(100dvh - 12px); }
   .chat-rodape { display: none; }
   .chat-sugestoes { mask-image: linear-gradient(to right, #000 85%, transparent); padding-right: 24px; }
-  .chat-resumo { grid-template-columns: 1fr; }
   .lc-linha { grid-template-columns: minmax(0, 1fr) auto auto; }
   .lc-linha .lc-processo, .lc-linha .lc-data { display: none; }
 }
