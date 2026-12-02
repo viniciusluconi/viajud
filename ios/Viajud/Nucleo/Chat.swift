@@ -432,16 +432,19 @@ enum TextoChat {
     }
 
     /// O texto sem o bloco <sugestoes> que a IA escreve no fim (os próximos passos viram botões), inclusive enquanto
-    /// a resposta chega aos pedaços.
+    /// a resposta chega aos pedaços. Sem o bloco, o texto fica como veio: os espaços das pontas ligam os pedaços.
     static func semSugestoes(_ texto: String) -> String {
-        var t = texto
-        if let r = t.range(of: "<sugest", options: [.caseInsensitive]) {
-            t = String(t[..<r.lowerBound])
-        } else if let r = t.range(of: "<", options: .backwards), t[r.lowerBound...].count <= 7,
-                  "<sugest".hasPrefix(t[r.lowerBound...].lowercased()) {
-            t = String(t[..<r.lowerBound])
+        var corte: String.Index?
+        if let r = texto.range(of: "<sugest", options: [.caseInsensitive]) {
+            corte = r.lowerBound
+        } else if let r = texto.range(of: "<", options: .backwards), texto[r.lowerBound...].count <= 7,
+                  "<sugest".hasPrefix(texto[r.lowerBound...].lowercased()) {
+            corte = r.lowerBound
         }
-        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let corte else { return texto }
+        var t = String(texto[..<corte])
+        while let ultimo = t.last, ultimo.isWhitespace { t.removeLast() }
+        return t
     }
 
     /// Tabela em Markdown vira lista (no celular não há largura para colunas): uma linha por item, com as células

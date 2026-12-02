@@ -67,6 +67,7 @@ struct PrincipalView: View {
             ZStack(alignment: .leading) {
                 conteudo
                     .offset(x: deslocamento)
+                    .accessibilityHidden(aberto)
                     .overlay {
                         Color.black
                             .opacity(0.3 * deslocamento / largura)
@@ -75,10 +76,15 @@ struct PrincipalView: View {
                             .onTapGesture { nav.fecharPainel() }
                             .accessibilityHidden(true)
                     }
-                PainelLateralView(nav: nav)
-                    .frame(width: largura)
-                    .offset(x: deslocamento - largura)
-                    .accessibilityHidden(!aberto)
+                // Fechado, o painel sai da tela e da árvore de acessibilidade: deslocado para fora, os itens dele
+                // continuavam visíveis ao VoiceOver e aos testes de interface (o "Intimações" do painel no lugar do
+                // da página do processo).
+                if aberto {
+                    PainelLateralView(nav: nav)
+                        .frame(width: largura)
+                        .offset(x: deslocamento - largura)
+                        .transition(.move(edge: .leading))
+                }
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 15)
@@ -240,11 +246,8 @@ struct PainelLateralView: View {
         .overlay(alignment: .trailing) {
             Rectangle().fill(Color(.separator)).frame(width: 0.5).ignoresSafeArea()
         }
+        // O painel só existe aberto: a lista se atualiza a cada abertura.
         .task { if let api = app.api { await nav.lista.carregar(api) } }
-        .onChange(of: nav.painelAberto) { _, aberto in
-            guard aberto, let api = app.api else { return }
-            Task { await nav.lista.carregar(api) }
-        }
         .alert("Renomear conversa", isPresented: $mostrandoRenomear) {
             TextField("Título", text: $novoTitulo)
             Button("Cancelar", role: .cancel) {}
