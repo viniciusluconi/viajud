@@ -174,9 +174,9 @@ def conferir_equipe(pag):
     # A mesa mantém linhas compactas. A barra lateral segue a Sidebar do shadcn/ui: com mouse, itens de 32 px e subitens de
     # 28 px (acima dos 24 px da WCAG 2.5.8); em telas de toque, 44 px (pointer: coarse, conferido em conferir_toque).
     assert pag.locator("#tbody tr[data-id]").first.bounding_box()["height"] <= 44
-    pag.get_by_role("button", name="Expandir Configurações").click()
-    itens = pag.locator("#submenu-configuracoes a")
-    # Os tribunais (Projudi e o eproc de cada um) ficam juntos em Tribunais, com um cartão por sistema.
+    pag.get_by_role("link", name="Configurações", exact=True).click()
+    itens = pag.locator(".nav-secundaria a")
+    # Os tribunais (Projudi e o eproc de cada um) ficam juntos em Tribunais, com um bloco por sistema.
     expect(itens).to_have_text(["Tribunais", "Inteligência artificial", "Geração e cálculo", "Equipe"])
     assert all(item.bounding_box()["height"] >= 28 for item in itens.all())
     itens.last.click()
@@ -313,7 +313,8 @@ def conferir_celular(pag):
 
 def conferir_usuario_comum(browser, bruno, erros):
     pag = pagina(browser, bruno, erros)
-    expect(pag.locator("#submenu-configuracoes a")).to_have_text(["Tribunais", "Inteligência artificial", "Geração e cálculo"])
+    pag.get_by_role("link", name="Configurações", exact=True).click()
+    expect(pag.locator(".nav-secundaria a")).to_have_text(["Tribunais", "Inteligência artificial", "Geração e cálculo"])
     pag.mouse.move(5, 600)
     pag.evaluate("location.hash = '#configuracoes/equipe'")
     expect(pag.locator("#secao-config")).to_have_text("Tribunais")      # a área inicial de Configurações

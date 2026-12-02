@@ -464,7 +464,7 @@ input[type=file]::file-selector-button:hover { background: var(--contorno-hover)
 .painel-abas { padding: 16px; }
 /* Configurações: cada área já é feita de cartões (ou de uma tabela com borda); o painel da área não vira outro cartão. */
 #cfg > .painel-abas { padding: 0; background: transparent; border-radius: 0; box-shadow: none; }
-.cartao + .cartao, .painel-tribunais + .cartao { margin-top: 16px; }
+.cartao + .cartao { margin-top: 16px; }
 .cartao > .cab, .modal-caixa > .cab { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 16px 16px 0; color: var(--card-foreground);
   background: transparent; border-bottom: 0; }
 .cartao > .cab h2, .cartao > .cab h3 { font-size: 16px; line-height: 1.375; font-weight: 500; }
@@ -1184,19 +1184,47 @@ dialog[open]::backdrop { animation: aparecer .1s ease-out both; }
   #atividade-rede::before { transform: translateX(30%) scaleX(.4); }
 }
 
-/* ------------------------------------------- Configurações › Tribunais: grade de cartões */
-.painel-tribunais { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
-.painel-tribunais .cartao + .cartao { margin-top: 0; }
-/* O cartão inteiro é o link para a configuração do tribunal (Card com hover bg-muted/50, como o Item em link). */
-.cartao-tribunal { display: block; color: var(--card-foreground); text-decoration: none; transition: background-color var(--tempo), box-shadow var(--tempo); }
-.cartao-tribunal:hover { color: var(--card-foreground); background: color-mix(in oklab, var(--muted) 50%, var(--card)); text-decoration: none; }
-.cartao-tribunal:focus-visible { outline: none; box-shadow: var(--contorno), var(--anel); }
-.cartao-tribunal > .cab { padding-bottom: 0; }
-.cartao-tribunal > .cab .icone-mdi { color: var(--muted-foreground); font-size: 16px; }
-.cartao-tribunal > .cab .icone-mdi:last-child { font-size: 16px; transition: transform var(--tempo); }
-.cartao-tribunal:hover > .cab .icone-mdi:last-child { color: var(--foreground); transform: translateX(2px); }
-.cartao-tribunal > .corpo { display: grid; gap: 6px; padding-top: 8px; }
-.cartao-tribunal > .corpo p { margin: 0; }
+/* ------------------------------------------- Configurações: barra lateral secundária (SidebarNav do shadcn) */
+.config-layout { display: flex; align-items: flex-start; gap: 24px; }
+.nav-secundaria { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 2px; width: 12rem; }
+.item-secundario { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--radius-md);
+  color: var(--foreground); font-size: 14px; line-height: 20px; text-decoration: none; transition: background-color var(--tempo); }
+.item-secundario:hover { background: var(--fantasma-hover); color: var(--foreground); text-decoration: none; }
+.item-secundario:focus-visible { outline: none; box-shadow: var(--anel); }
+.item-secundario[aria-current] { background: var(--muted); font-weight: 500; }
+.item-secundario .icone-mdi { flex: none; font-size: 16px; color: var(--muted-foreground); }
+.item-secundario[aria-current] .icone-mdi { color: var(--foreground); }
+.config-conteudo { flex: 1; min-width: 0; }
+/* Tabela da Equipe em tela larga: cada célula numa linha só (a barra secundária estreita o conteúdo). */
+@media (min-width: 1200px) { .equipe :is(.nome-pessoa, td.acoes-col, td[data-rot]) { white-space: nowrap; } }
+
+/* ------------------------------------------- Configurações › Tribunais: blocos compactos (Item do shadcn em link) */
+.titulo-grupo-config { margin: 0 0 8px; color: var(--muted-foreground); font-size: 13px; font-weight: 500; }
+.blocos-config + .titulo-grupo-config { margin-top: 24px; }
+.blocos-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.bloco-config { display: flex; align-items: center; gap: 12px; min-width: 0; width: 100%; padding: 10px 12px; border: 0;
+  border-radius: var(--radius-xl); color: var(--card-foreground); background: var(--card); box-shadow: var(--contorno); font: inherit;
+  text-align: left; text-decoration: none; cursor: pointer; transition: background-color var(--tempo), box-shadow var(--tempo); }
+.bloco-config:hover { color: var(--card-foreground); background: color-mix(in oklab, var(--muted) 50%, var(--card)); text-decoration: none; }
+.bloco-config:focus-visible { outline: none; box-shadow: var(--contorno), var(--anel); }
+.bloco-config.estatico { cursor: default; }
+.bloco-config.estatico:hover { background: var(--card); }
+.bloco-icone { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-lg); background: var(--muted); }
+.bloco-icone .icone-mdi { font-size: 22px; color: var(--foreground); }
+.bloco-texto { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.bloco-texto strong { overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.bloco-texto small { display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--muted-foreground); font-size: 12px;
+  line-height: 16px; white-space: nowrap; }
+.bloco-config > .icone-mdi:last-child { flex: none; font-size: 16px; color: var(--muted-foreground); transition: transform var(--tempo); }
+.bloco-config:hover > .icone-mdi:last-child { color: var(--foreground); transform: translateX(2px); }
+.bloco-texto .ponto { flex: none; }
+/* Até 1279 px (com o painel de navegação aberto o conteúdo fica estreito para a tabela da Equipe), a barra secundária vira
+   uma linha rolável acima do conteúdo. */
+@media (max-width: 1279px) {
+  .config-layout { flex-direction: column; align-items: stretch; gap: 16px; }
+  .nav-secundaria { position: static; flex-direction: row; width: auto; overflow-x: auto; }
+  .item-secundario { flex: none; white-space: nowrap; }
+}
 
 
 /* ---------------------------------------------------------------- chat de IA (aba Chat do processo; web/chat.js) */

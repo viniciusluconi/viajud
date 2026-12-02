@@ -327,7 +327,7 @@ def testar_interface(adm, leitor):
         browser = pw.chromium.launch()
         pag = pagina(browser, adm, erros)
         pag.get_by_role("link", name="Configurações", exact=True).click()
-        pag.locator("#submenu-configuracoes").get_by_role("link", name="Inteligência artificial").click()
+        pag.locator(".nav-secundaria").get_by_role("link", name="Inteligência artificial").click()
         expect(pag.locator("#ia-em-uso")).to_have_text("Claude")
         claude = pag.locator('[data-provedor="claude"]')
         modelo, inteligencia = claude.get_by_role("combobox", name="Modelo", exact=True), claude.get_by_role("combobox", name="Inteligência (esforço de raciocínio)")
@@ -404,7 +404,7 @@ def testar_interface(adm, leitor):
 
         usuario = pagina(browser, leitor, erros)
         usuario.get_by_role("link", name="Configurações", exact=True).click()
-        usuario.locator("#submenu-configuracoes").get_by_role("link", name="Inteligência artificial").click()
+        usuario.locator(".nav-secundaria").get_by_role("link", name="Inteligência artificial").click()
         expect(usuario.locator("#ia-em-uso")).to_have_text("Codex CLI")
         expect(usuario.get_by_role("button", name="Gerar código de dispositivo")).to_have_count(0)
         usuario.get_by_role("tab", name="OpenAI API").click()

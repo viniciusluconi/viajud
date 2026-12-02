@@ -47,8 +47,11 @@ def conferir_cabecalho(pag):
     # Explorador do Windows. O módulo aberto fica expandido.
     sub_intimacoes = pag.locator("#submenu-intimacoes")
     expect(sub_intimacoes).to_be_visible()
-    # "Todas" primeiro; depois um item por tribunal (o TJPR, com dois sistemas, abre os subitens Projudi e Eproc).
-    expect(sub_intimacoes.locator("[data-sub], [data-grupo]").first).to_have_attribute("data-sub", "todas")
+    # Sem "Todas" (o próprio item Intimações abre todos os tribunais, com a contagem total); um item por tribunal, e o
+    # TJPR, com dois sistemas, já aberto com os subitens Projudi e Eproc.
+    expect(sub_intimacoes.locator('[data-sub="todas"]')).to_have_count(0)
+    expect(pag.locator('.painel-nav a[data-p="intimacoes"]')).to_have_attribute("href", "#intimacoes/todas")
+    expect(sub_intimacoes.locator("[data-sub], [data-grupo]").first).to_have_attribute("data-grupo", "tjpr")
     tjpr = sub_intimacoes.locator("[data-grupo=tjpr]")
     expect(tjpr).to_have_attribute("aria-expanded", "true")
     expect(sub_intimacoes.get_by_role("link", name="Projudi")).to_have_attribute("aria-current", "page")
@@ -70,17 +73,15 @@ def conferir_cabecalho(pag):
     # No cabeçalho, só o botão do painel e o menu do usuário.
     expect(pag.locator(".botoes-navegacao button")).to_have_count(1)
     expect(pag.locator('.cabecalho-app [data-nav]:not([data-nav=painel])')).to_have_count(0)
-    equipe = pag.locator("#submenu-configuracoes").get_by_role("link", name="Equipe", exact=True)
-    expect(equipe).to_be_hidden()                                  # Configurações recolhido
-    pag.get_by_role("button", name="Expandir Configurações").click()
-    expect(equipe).to_be_visible()
-    expect(pag.locator("#submenu-configuracoes").get_by_text("senha")).to_have_count(0)      # a senha fica em Meu perfil
+    # Configurações não tem lista no menu: as seções ficam na barra lateral secundária da própria página.
+    expect(pag.locator('[data-expandir="configuracoes"]')).to_have_count(0)
+    expect(pag.locator("#submenu-configuracoes")).to_have_count(0)
     # Sem atalhos repetidos: a busca fica só na mesa.
     expect(pag.get_by_role("button", name="Busca rápida de processo")).to_have_count(0)
     expect(pag.get_by_role("button", name="Seções de configurações")).to_have_count(0)
     expect(pag.locator("#alternar-filtros")).to_have_count(0)
     expect(pag.get_by_label("Ordenar por")).to_be_visible()
-    expect(pag.locator(".nav [data-p][aria-current]")).to_have_text("Intimações")
+    expect(pag.locator(".nav [data-p][aria-current] .rotulo-nav")).to_have_text("Intimações")
     # Situações sem processos ficam ocultas; "Limpar filtros" só aparece com filtro aplicado.
     expect(pag.locator('#chips [data-f="erro"]')).to_be_hidden()
     expect(pag.locator('#chips [data-f="novas"]')).to_be_visible()
@@ -158,7 +159,7 @@ def main_teste():
         linhas.locator(".ev-col").click()
         expect(pag.locator("#titulo-processo")).to_have_text(casos[-1]["numero"])
         assert pag.evaluate("location.hash").startswith("#processo/")
-        expect(pag.locator(".nav [data-p][aria-current]")).to_have_text("Intimações")
+        expect(pag.locator(".nav [data-p][aria-current] .rotulo-nav")).to_have_text("Intimações")
         expect(pag.get_by_role("tab", name="Intimações")).to_have_attribute("aria-selected", "true")
         expect(pag.get_by_role("tab", name="Análise")).to_have_count(0)
         expect(pag.get_by_role("tab", name="Autos")).to_have_count(0)
@@ -195,7 +196,9 @@ def main_teste():
         pag.get_by_role("region", name="eproc").get_by_text("Endereço de login diferente do padrão").click()
         campo = pag.locator('[data-cfg="eproc_url_login"]')
         campo.fill("https://exemplo.test/")
-        equipe = pag.locator("#submenu-configuracoes").get_by_role("link", name="Equipe", exact=True)
+        expect(pag.locator(".nav-secundaria [aria-current]")).to_have_text("Tribunais")      # o tribunal fica em Tribunais
+        equipe = pag.locator(".nav-secundaria").get_by_role("link", name="Equipe", exact=True)
+        expect(pag.locator(".nav-secundaria").get_by_text("senha")).to_have_count(0)        # a senha fica em Meu perfil
         equipe.click()
         expect(pag.get_by_role("region", name="Equipe")).to_be_visible()
         expect(pag.get_by_role("region", name="eproc")).to_be_hidden()
@@ -217,19 +220,18 @@ def main_teste():
         painel.click()
         expect(perfil).to_have_attribute("aria-expanded", "false")
         expect(pag.locator(".painel-nav")).to_be_visible()
-        for item in pag.locator("#submenu-configuracoes a").all():      # o painel cabe na tela
+        for item in pag.locator(".painel-nav a.item-nav").all():          # o painel cabe na tela
             caixa = item.bounding_box()
-            assert 0 <= caixa["x"] and caixa["x"] + caixa["width"] <= 320
-        # Só o módulo ativo fica expandido: em Configurações, Intimações (e o TJPR) estão recolhidos.
+            if caixa:
+                assert 0 <= caixa["x"] and caixa["x"] + caixa["width"] <= 320
+        # Só o módulo ativo fica expandido: em Configurações, Intimações está recolhido. Ao abrir Intimações, abre tudo,
+        # até os sistemas do TJPR.
         grupo_nav = lambda chave: pag.locator(f'.painel-nav [data-grupo-nav="{chave}"]')
-        expect(grupo_nav("configuracoes")).to_have_attribute("data-aberto", "true")
         expect(grupo_nav("intimacoes")).to_have_attribute("data-aberto", "false")
-        expect(grupo_nav("intimacoes/tjpr")).to_have_attribute("data-aberto", "false")
         pag.locator('[data-expandir="intimacoes"]').click()
-        pag.locator('[data-expandir="intimacoes/tjpr"]').click()
+        expect(grupo_nav("intimacoes/tjpr")).to_have_attribute("data-aberto", "true")
         pag.locator("#submenu-intimacoes").get_by_role("link", name="Eproc").click()
         expect(pag.locator(".painel-nav")).to_be_hidden()               # escolhido o item, o painel fecha
-        expect(grupo_nav("configuracoes")).to_have_attribute("data-aberto", "false")   # o anterior recolhe
         expect(grupo_nav("intimacoes/tjpr")).to_have_attribute("data-aberto", "true")
         expect(pag.get_by_label("Pesquisar processo")).to_be_visible()
         expect(pag.get_by_label("Ordenar por")).to_be_visible()

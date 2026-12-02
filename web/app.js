@@ -73,13 +73,13 @@ const PAGINAS = { ...MODULOS, perfil: ['Meu perfil', 'account-circle-outline', p
 const SUBMENUS = {
   // Chat: nova conversa e as conversas recentes do chat geral (chat.js atualiza a lista).
   chat: () => (typeof submenuChat === 'function' ? submenuChat() : []),
-  intimacoes: () => [{ chave: TODAS, nome: 'Todas', extra: `<span class="cont" id="cont-${TODAS}"></span>` },
-    ...TRIBUNAIS.map(({ chave, nome, sistemas }) => {
+  // Sem "Todas": o próprio item Intimações abre a lista de todos os tribunais (com a contagem total).
+  intimacoes: () => [...TRIBUNAIS.map(({ chave, nome, sistemas }) => {
       const item = (s, rotulo) => ({ chave: s, nome: rotulo, extra: `<span class="cont" id="cont-${s}"></span>` });
       if (sistemas.length === 1) return item(sistemas[0], nome);          // um sistema só: o item é o tribunal
       return { chave, nome, extra: `<span class="cont" id="cont-${chave}"></span>`, filhos: sistemas.map(s => item(s, SISTEMA_CURTO[s])) };
     })],
-  configuracoes: () => areasConfig().filter(a => !a.pai),
+  // Configurações não tem lista no menu: as seções ficam na barra lateral secundária da própria página.
 };
 const S = {
   eu: null, pagina: '', sistema: visaoDaMesa(localStorage.getItem('viajud_sistema')) ? localStorage.getItem('viajud_sistema') : 'projudi', filtro: 'todas',
@@ -252,7 +252,7 @@ async function baixarPost(url, corpo, nomePadrao) {
 // Lucide desenha cada um. "loading" é o loader-circle girando (o Spinner do shadcn).
 function icone(nome) {
   const svg = { 'seta-pequena': 'chevron-right', 'janela-minimizar': 'minus', 'janela-fechar': 'close' }[nome] || nome;
-  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-chat2#${svg}"></use></svg>`;
+  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-cfg1#${svg}"></use></svg>`;
 }
 
 function botaoFechar(rotulo, atributos = 'data-fechar') {
@@ -480,13 +480,16 @@ function painelNavegacao() {
   const expandir = (chave, rotulo) => `<button type="button" class="expandir" data-expandir="${chave}" tabindex="-1"
       aria-label="${abertos.has(chave) ? 'Recolher' : 'Expandir'} ${esc(rotulo)}">${icone('seta-pequena')}</button>`;
   return Object.entries(MODULOS).map(([id, [titulo, simbolo]]) => {
-    const item = `<a href="#${id}" data-p="${id}" class="item-nav" title="${titulo}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span></a>`;
+    const intimacoes = id === 'intimacoes';
+    const item = `<a href="#${intimacoes ? `${id}/${TODAS}` : id}" data-p="${id}" class="item-nav" title="${titulo}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span>${
+      intimacoes ? `<span class="cont" id="cont-${TODAS}"></span>` : ''}</a>`;
     if (!SUBMENUS[id]) return `<div class="no-nav"><div class="linha-nav">${item}</div></div>`;
     const link = ({ chave, nome, extra = '' }) =>
       `<div class="linha-nav"><a href="#${id}/${chave}" data-sub="${chave}" class="item-nav"><span class="rotulo-nav">${esc(nome)}</span>${extra}</a></div>`;
     const itens = SUBMENUS[id]().map((sub) => {
       if (!sub.filhos) return link(sub);
       const chave = `${id}/${sub.chave}`;
+      if (id === 'intimacoes') abertos.add(chave);                     // Intimações aberto mostra tudo, até os sistemas
       return `<div class="grupo-menu no-nav" data-grupo-nav="${chave}" data-aberto="${abertos.has(chave)}">
         <div class="linha-nav">${expandir(chave, sub.nome)}<button type="button" class="item-nav" data-grupo="${sub.chave}" aria-expanded="${abertos.has(chave)}">
           <span class="rotulo-nav">${sub.nome}</span>${sub.extra || ''}</button></div>
@@ -502,6 +505,8 @@ function painelNavegacao() {
 }
 
 function alternarGrupoNav(no, abrir = no.dataset.aberto !== 'true') {
+  // Abrir Intimações abre também os tribunais com mais de um sistema (subitens de subitens).
+  if (abrir && no?.dataset.grupoNav === 'intimacoes') $$('.grupo-menu', no).forEach(g => alternarGrupoNav(g, true));
   if (!no || no.dataset.aberto === String(abrir)) return;
   no.dataset.aberto = String(abrir);
   const botao = $(':scope > .linha-nav > .expandir', no);
@@ -562,8 +567,8 @@ function trilhaEndereco() {
   if (p === 'processo') {
     const numero = $('.proc-numero h1')?.textContent.trim();
     trilha.push({ nome: numero ? 'Processo ' + numero : 'Processo', href: location.hash, simbolo: 'file-document-edit-outline' });
-  } else if (area && SUBMENUS[pagina]) {
-    for (const sub of SUBMENUS[pagina]()) {
+  } else if (area && (SUBMENUS[pagina] || pagina === 'configuracoes')) {
+    for (const sub of SUBMENUS[pagina]?.() || []) {
       if (sub.chave === area) { trilha.push({ nome: sub.nome, href: `#${pagina}/${sub.chave}` }); break; }
       const filho = sub.filhos?.find(f => f.chave === area);
       if (filho) { trilha.push({ nome: sub.nome }, { nome: filho.nome, href: `#${pagina}/${filho.chave}` }); break; }
@@ -940,7 +945,8 @@ function marcarSubmenus() {
     $$(`#submenu-${id} .grupo-menu`).forEach((g) => {
       const atual = !!$('[aria-current=page]', g);
       g.classList.toggle('atual', atual);
-      alternarGrupoNav(g, atual);
+      // Em Intimações os tribunais ficam abertos (só abre o atual, sem recolher os outros).
+      if (id !== 'intimacoes' || atual) alternarGrupoNav(g, id === 'intimacoes' || atual);
     });
   }
 }
@@ -2926,6 +2932,8 @@ async function acaoRegra(e) {
 const TRIBUNAIS_CONFIG = SISTEMAS.map(sistema => ({ sistema, descricao: sistema === 'projudi'
   ? 'Acesso, verificação em duas etapas, intimações da sociedade e certificado digital do protocolo.'
   : 'Acesso e verificação em duas etapas.' }));
+// Seções na barra lateral secundária da página (as áreas sem "pai"), com o ícone de cada uma.
+const ICONES_CONFIG = { tribunais: 'bank-outline', ia: 'bot', geracao: 'file-document-edit-outline', equipe: 'users' };
 const AREAS_CONFIG = [{ chave: 'tribunais', nome: 'Tribunais' },
   ...TRIBUNAIS_CONFIG.map(t => ({ chave: t.sistema, nome: ROTULO_SIS[t.sistema] + (SISTEMAS_INFO[t.sistema].grau === 2 ? ' · 2º Grau' : ''), pai: 'tribunais' })),
   { chave: 'ia', nome: 'Inteligência artificial' }, { chave: 'geracao', nome: 'Geração e cálculo' },
@@ -2950,10 +2958,21 @@ const tituloAreaConfig = (chave) => {
 
 let atualizarIAConfig = () => {};
 
+// Barra lateral secundária (o SidebarNav das configurações do shadcn): as seções da página, com a atual destacada.
+function navConfig() {
+  return areasConfig().filter(a => !a.pai).map(a => `<a class="item-secundario" href="#configuracoes/${a.chave}" data-area-nav="${a.chave}">
+    ${icone(ICONES_CONFIG[a.chave] || 'cog-outline')}<span>${esc(a.nome)}</span></a>`).join('');
+}
+
 function mostrarAreaConfig(chave) {
   if (!areasConfig().some(a => a.chave === chave)) chave = 'tribunais';
   S.abaConfig = chave;
   $$('#cfg [data-area]').forEach((p) => { p.hidden = p.dataset.area !== chave; });
+  const secaoNav = areaConfig(chave).pai || chave;            // um tribunal destaca Tribunais
+  $$('[data-area-nav]').forEach((a) => {
+    if (a.dataset.areaNav === secaoNav) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
   const secao = $('#secao-config');
   if (secao) secao.innerHTML = tituloAreaConfig(chave);
   if (chave !== 'ia' || S.abaIA) marcarEnderecoConfig();
@@ -2970,7 +2989,9 @@ async function paginaConfig() {
   if (S.pagina !== 'configuracoes') return;
   if (!areasConfig().some(a => a.chave === S.abaConfig)) S.abaConfig = 'tribunais';
   const secao = tituloAreaConfig(S.abaConfig);
-  $('#principal').innerHTML = tituloPagina(`${migalha('Configurações', '#configuracoes')}<span class="secao-titulo" id="secao-config">${secao}</span>`) + '<div id="cfg"><p class="estado-lista" role="status">Carregando as configurações…</p></div>';
+  $('#principal').innerHTML = tituloPagina(`${migalha('Configurações', '#configuracoes')}<span class="secao-titulo" id="secao-config">${secao}</span>`) +
+    `<div class="config-layout"><nav class="nav-secundaria" aria-label="Seções das configurações">${navConfig()}</nav>
+      <div id="cfg" class="config-conteudo"><p class="estado-lista" role="status">Carregando as configurações…</p></div></div>`;
   const cfg = $('#cfg');
   try {
     const dados = await GET('/api/config');
@@ -3030,34 +3051,66 @@ const statusAcesso = (s) => {
   return `<span class="status-sis"><span class="ponto ${ponto}"></span>${esc(txt)}</span>`;
 };
 
-// Página Tribunais: um cartão por tribunal; o cartão inteiro leva à configuração daquele tribunal.
+// Página Tribunais: um bloco compacto por tribunal (ícone, nome e situação do acesso); o bloco leva à configuração dele.
+// A situação completa (com a hora da sessão confirmada) fica no texto de ajuda do bloco.
 function painelTribunais(c) {
-  const cartoes = tribunaisConfig(c).map(({ sistema: s, descricao }) => {
+  const blocos = tribunaisConfig(c).map(({ sistema: s }) => {
     const rotulo = ROTULO_SIS[s] + (SISTEMAS_INFO[s].grau === 2 ? ' · 2º Grau' : '');
-    const cert = s === 'projudi'
-      ? `<span class="muted">${c.certificado ? `Certificado de ${esc(c.certificado.titular)} · válido até ${esc(dataISOparaBR(c.certificado.validade))}` : 'Nenhum certificado digital cadastrado'}</span>`
-      : '';
-    return `<a class="cartao cartao-tribunal" href="#configuracoes/${s}" aria-label="Configurar o ${esc(rotulo)}">
-      <div class="cab">${icone('bank-outline')}<h2>${esc(rotulo)}</h2><div class="espaco"></div>${icone('chevron-right')}</div>
-      <div class="corpo">${statusAcesso(s)}<p class="muted">${esc(descricao)}</p>${cert}</div></a>`;
+    const { ponto, txt } = estadoAcesso(s);
+    return `<a class="bloco-config" href="#configuracoes/${s}" aria-label="Configurar o ${esc(rotulo)}: ${esc(txt)}" title="${esc(txt)}">
+      <span class="bloco-icone">${icone('bank-outline')}</span>
+      <span class="bloco-texto"><strong>${esc(rotulo)}</strong><small><span class="ponto ${ponto}"></span>${esc(resumoAcesso(ponto, txt))}</small></span>
+      ${icone('chevron-right')}</a>`;
   }).join('');
-  return `<div class="painel-tribunais">${cartoes}</div>${cartaoAtualizacao(c)}`;
+  return `<h2 class="titulo-grupo-config">Acesso aos tribunais</h2><div class="blocos-config">${blocos}</div>
+    <h2 class="titulo-grupo-config">Intimações</h2><div class="blocos-config">${blocoAtualizacao(c)}</div>`;
 }
 
-// Atualização automática das listas (app/agenda.py): intervalo e horário, para todos os tribunais conectados.
-function cartaoAtualizacao(c) {
+// Situação do acesso em poucas palavras, para o bloco.
+function resumoAcesso(ponto, txt) {
+  if (txt.startsWith('Conectado')) return 'Conectado';
+  if (txt === 'Acesso não cadastrado') return 'Não cadastrado';
+  if (txt === 'Tribunal indisponível') return 'Indisponível';
+  if (txt.startsWith('Cadastrado')) return 'Não testado';
+  if (txt.startsWith('Último acesso')) return 'Cadastrado';
+  if (txt.startsWith('Login em pausa')) return 'Login em pausa';
+  return ponto === 'erro' ? 'Precisa de atenção' : txt;
+}
+
+// Atualização automática das listas (app/agenda.py): bloco com o resumo; os valores mudam no modal.
+function resumoAtualizacao(k) {
+  const min = Number(k.lista_auto_min) || 0;
+  if (!min) return 'Desligada';
+  const dia = !k.lista_auto_inicio || k.lista_auto_inicio === k.lista_auto_fim;
+  return `A cada ${min} min · ${dia ? 'o dia todo' : `${k.lista_auto_inicio} às ${k.lista_auto_fim}`}`;
+}
+
+function blocoAtualizacao(c) {
   const k = c.config;
-  const dis = c.admin ? '' : 'disabled';
-  return `<div class="cartao" id="cartao-atualizacao"><div class="cab"><h2>Atualização automática das intimações</h2></div>
-    <div class="corpo grade">
-      <p class="ajuda">O sistema relê sozinho as listas dos tribunais conectados, de tempos em tempos, e também quando alguém abre, recarrega, fecha ou volta para o Viajud. A sessão de cada tribunal fica aberta e é renovada enquanto o servidor estiver ligado; se cair, o login é refeito na hora. Depois de uma falha do tribunal, tenta de novo em 2, 5, 10 e 20 minutos. Com o login recusado (senha, código ou CAPTCHA), não tenta sozinho, para não bloquear a conta.</p>
-      <div class="grade c3">
-        <label class="campo"><span>A cada (minutos)</span><input type="number" min="0" max="240" step="5" data-auto="lista_auto_min" value="${esc(k.lista_auto_min)}" ${dis}><small>De 10 a 240. Use 0 para desligar.</small></label>
-        <label class="campo"><span>A partir de</span><input type="time" data-auto="lista_auto_inicio" value="${esc(k.lista_auto_inicio)}" ${dis}></label>
-        <label class="campo"><span>Até</span><input type="time" data-auto="lista_auto_fim" value="${esc(k.lista_auto_fim)}" ${dis}><small>Com os dois horários iguais, vale o dia todo.</small></label>
-      </div>
-      ${c.admin ? '<div class="linha"><button class="btn primario" data-cfg-acao="salvar-atualizacao">Salvar</button></div>' : ''}
-    </div></div>`;
+  const conteudo = `<span class="bloco-icone">${icone('refresh-circle')}</span>
+      <span class="bloco-texto"><strong>Atualização automática</strong><small id="resumo-atualizacao">${esc(resumoAtualizacao(k))}</small></span>`;
+  return c.admin
+    ? `<button type="button" class="bloco-config" data-cfg-acao="atualizacao" aria-haspopup="dialog">${conteudo}${icone('chevron-right')}</button>`
+    : `<div class="bloco-config estatico" title="Só o administrador altera.">${conteudo}</div>`;
+}
+
+async function editarAtualizacao() {
+  const k = S.config.config;
+  const campos = `${campo('A cada (minutos)', `<input type="number" name="lista_auto_min" min="0" max="240" step="5" required value="${esc(k.lista_auto_min)}">`, 'De 10 a 240. Use 0 para desligar.')}
+    <div class="grade c2">
+      ${campo('A partir de', `<input type="time" name="lista_auto_inicio" required value="${esc(k.lista_auto_inicio)}">`)}
+      ${campo('Até', `<input type="time" name="lista_auto_fim" required value="${esc(k.lista_auto_fim)}">`)}
+    </div><p class="ajuda">Com os dois horários iguais, vale o dia todo.</p>`;
+  const valores = await dialogo({
+    titulo: 'Atualização automática das intimações', botao: 'Salvar', campos,
+    mensagem: 'O sistema relê sozinho as listas dos tribunais conectados nesse intervalo, e também quando alguém abre ou volta para o Viajud. Depois de uma falha do tribunal, tenta de novo em 2, 5, 10 e 20 minutos; com o login recusado, não tenta sozinho, para não bloquear a conta.',
+    enviar: v => POST('/api/config', v),
+  });
+  if (!valores) return;
+  Object.assign(S.config.config, valores);
+  const resumo = $('#resumo-atualizacao');
+  if (resumo) resumo.textContent = resumoAtualizacao(S.config.config);
+  aviso(valores.lista_auto_min === '0' ? 'Atualização automática desligada.' : 'Atualização automática salva.', 'ok');
 }
 
 const trilhaTribunais = `<nav class="trilha" aria-label="Navegação"><a href="#configuracoes/tribunais">${icone('arrow-left')}Voltar aos tribunais</a></nav>`;
@@ -3260,11 +3313,8 @@ async function acaoConfig(e) {
     } else if (acao === 'salvar-geral') {
       await POST('/api/config', coletarCampos(ac.closest('.cartao'), '[data-cfg]', 'cfg'));
       aviso('Configurações salvas.', 'ok');
-    } else if (acao === 'salvar-atualizacao') {
-      const valores = coletarCampos($('#cartao-atualizacao'), '[data-auto]', 'auto');
-      await POST('/api/config', valores);
-      Object.assign(S.config.config, valores);
-      aviso(valores.lista_auto_min === '0' ? 'Atualização automática desligada.' : 'Atualização automática salva.', 'ok');
+    } else if (acao === 'atualizacao') {
+      await editarAtualizacao();
     }
   } catch (err) { falha(err); }
 }
