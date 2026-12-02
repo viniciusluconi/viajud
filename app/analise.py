@@ -337,12 +337,13 @@ def escrever_tarefa(pasta: Path, numero, sistema, orientacao="", adendo="", ante
 """]
     if orientacao.strip():
         partes.append(f"## ORIENTAÇÃO DO USUÁRIO (prevalece)\n\n{orientacao.strip()}\n")
-    if sistema == "projudi":
+    if sistema == "projudi" or eh_eproc(sistema):
         partes.append("Preencha depende_do_cliente. Quando gerar_peca e depende_do_cliente forem false, o aplicativo "
                       "oferece ao usuário a renúncia ao prazo das intimações atuais. Confira os comandos do ato, "
                       "eventual recurso, valores e outras providências pendentes: se alguma depender de decisão "
                       "do cliente, ou diante de dúvida, use depende_do_cliente true. A decisão de efetivar a "
                       "renúncia cabe ao usuário.")
+    if sistema == "projudi":
         partes.append("Preencha tipo_peticao_projudi pelos pedidos efetivamente formulados na peça final. "
                       "Use alvara quando pedir alvará de levantamento de valores, inclusive se houver outros pedidos. "
                       "Em seguida, use cancelamento_audiencia quando pedir cancelamento de audiência. "

@@ -19,7 +19,7 @@ from starlette.datastructures import UploadFile
 
 from . import VERSAO, agenda, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
 from . import indices
-from . import eproc, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
+from . import eproc, eproc_renuncia, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
 from .config import DIAGNOSTICO, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc, origens_da_mesa
 
 class RespostaJSON(JSONResponse):
@@ -414,6 +414,20 @@ class ConsultaEvento(BaseModel):
 def consultar_evento_eproc(pid: int, pedido: ConsultaEvento, u=Depends(usuario)):
     try:
         return eproc.opcoes(pid, u, pedido)
+    except eproc.Erro as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+# Renúncia ao prazo no eproc: o evento "Renúncia ao Prazo", sem documentos, encerra todos os prazos do processo.
+@app.post("/api/processos/{pid}/eproc/renuncia/previa")
+def previa_renuncia_eproc(pid: int, u=Depends(usuario)):
+    return eproc_renuncia.previa(pid, u)
+
+
+@app.post("/api/processos/{pid}/eproc/renunciar", status_code=202)
+def renunciar_eproc(pid: int, pedido: eproc_renuncia.Pedido, u=Depends(usuario)):
+    try:
+        return eproc_renuncia.iniciar(pid, pedido, u)
     except eproc.Erro as exc:
         raise HTTPException(409, str(exc)) from None
 

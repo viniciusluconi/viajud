@@ -219,8 +219,12 @@ const funcao = (u) => (u.admin ? 'Administrador' : 'Usuário da equipe');
 
 // `ato` (linha da lista): a renúncia daquela intimação. Sem ele, o resumo do processo.
 function estadoDoProcesso(i, ato) {
-  if (i.protocolo) return ehEproc(i.sistema) ? 'protocolado' : 'cumprido';
-  if (i.estado_protocolo === 'incerto') return 'incerto';
+  // No eproc, a renúncia ao prazo usa o mesmo registro do protocolo (`renuncia_eproc.atual`).
+  const renunciaEproc = ehEproc(i.sistema) && i.renuncia_eproc?.atual;
+  if (i.protocolo) return renunciaEproc ? 'renunciado' : ehEproc(i.sistema) ? 'protocolado' : 'cumprido';
+  if (i.estado_protocolo === 'incerto') return renunciaEproc ? 'renuncia_incerta' : 'incerto';
+  if (renunciaEproc && i.status === 'protocolando') return 'renunciando';
+  if (renunciaEproc && i.estado_protocolo === 'falhou' && ['concluido', 'sem_peca'].includes(i.status)) return 'renuncia_falhou';
   const estadoRenuncia = ato === undefined ? i.estado_renuncia : ato?.estado;
   const renuncia = { cumprido: 'renunciado', preparando: 'renunciando', enviando: 'renunciando',
     incerto: 'renuncia_incerta', falhou: 'renuncia_falhou', parcial: 'renuncia_parcial' }[estadoRenuncia];
@@ -1126,15 +1130,22 @@ function acoesDoProcesso(i, naPagina = false, ato = undefined) {
   const varias = (i.intimacoes || []).length > 1;
   const alvoRenuncia = ato !== undefined ? (ato?.pode ? ato : null) : !varias && disponiveis.length === 1 ? disponiveis[0] : null;
   const renunciaPelaAba = naPagina && ato === undefined && varias && disponiveis.length > 0;
+  // eproc: uma renúncia encerra todos os prazos do processo (evento "Renúncia ao Prazo").
+  const renunciaEproc = ehEproc(i.sistema) && i.renuncia_eproc?.pode;
+  const textoRenunciaEproc = varias ? 'Renunciar prazos' : 'Renunciar prazo';
   const podeCancelar = ANDAMENTO.has(i.status) && i.status !== 'protocolando' && (i.bloqueado_por === S.eu.id || S.eu.admin);
   const autosNovos = !i.versao && i.tem_coleta;
   const protocolo = ehEproc(i.sistema) ? 'Protocolar no eproc' : 'Assinar e protocolar no Projudi';
   let destaque = null;
-  if (i.tem_protocolo_incerto) destaque = { acao: 'conferir', texto: 'Conferir protocolo', link: `#processo/${i.id}/intimacoes` };
+  if (i.tem_protocolo_incerto) {
+    const texto = ehEproc(i.sistema) && i.renuncia_eproc?.atual && i.estado_protocolo === 'incerto' ? 'Conferir renúncia' : 'Conferir protocolo';
+    destaque = { acao: 'conferir', texto, link: `#processo/${i.id}/intimacoes` };
+  }
   else if (i.tem_renuncia_incerta) destaque = { acao: 'conferir', texto: 'Conferir renúncia', link: `#processo/${i.id}/intimacoes` };
   else if (podeCancelar) destaque = { acao: 'cancelar', texto: 'Cancelar' };
   else if (podeProtocolar(i)) destaque = { acao: 'protocolar', texto: naPagina ? protocolo : 'Protocolar', rotulo: protocolo };
   else if (livre && alvoRenuncia) destaque = { acao: 'renunciar', texto: 'Renunciar prazo', chave: alvoRenuncia.chave };
+  else if (livre && renunciaEproc) destaque = { acao: 'renunciar', texto: textoRenunciaEproc, rotulo: `${textoRenunciaEproc} no eproc` };
   else if (livre && renunciaPelaAba) {
     destaque = { acao: 'renunciar', texto: disponiveis.length > 1 ? 'Renunciar prazos' : 'Renunciar prazo', rotulo: 'Escolher na aba Intimações o prazo a renunciar' };
   }
@@ -1152,6 +1163,7 @@ function acoesDoProcesso(i, naPagina = false, ato = undefined) {
     if (podeProtocolar(i)) incluir('protocolar', protocolo);
     if (alvoRenuncia) incluir('renunciar', 'Renunciar prazo', { chave: alvoRenuncia.chave });
     if (renunciaPelaAba) incluir('renunciar', 'Escolher o prazo a renunciar');
+    if (renunciaEproc) incluir('renunciar', `${textoRenunciaEproc} no eproc`);
   }
   if (!naPagina && i.arquivos.length) incluir('zip', 'Baixar arquivos (ZIP)');
   if (!naPagina && i.resumo?.tem_mensagem_cliente) incluir('copiar', 'Copiar mensagem para o cliente');
@@ -1950,6 +1962,64 @@ async function abrirRenuncia(id, chave) {
   };
 }
 
+// Renúncia ao prazo no eproc: o evento "Renúncia ao Prazo", sem documentos, encerra de uma vez todos os prazos do
+// processo. Intimação ainda pendente tem o prazo aberto antes, como no protocolo.
+async function abrirRenunciaEproc(id) {
+  if ($('#protocolo-lote')) return;
+  const { m, corpo, enviar, fechar } = abrirCaixaTribunal('Renunciar prazo no eproc', 'Conferindo os prazos…');
+  let p;
+  try {
+    p = await POST(`/api/processos/${id}/eproc/renuncia/previa`, {});
+  } catch (err) {
+    corpo.innerHTML = `<p class="alerta erro" role="alert">${esc(err.message)}</p>`;
+    if (!S.eu && m.open) m.close();
+    return;
+  }
+  if (!m.open) return;
+  if (p.motivo) {
+    corpo.innerHTML = `<section><h3 class="mono">${esc(p.numero || '')}</h3><p class="alerta erro" role="alert">${esc(p.motivo)}</p></section>`;
+    return;
+  }
+  const varios = p.prazos.length > 1;
+  const prazo = (a) => `<li>Evento ${a.seq} · ${esc(a.ato || 'Intimação')}${a.data ? ` · enviada em ${esc(a.data)}` : ''}${a.fim ? ` · prazo até ${esc(a.fim)}` : ''}${a.pendente ? ' · <strong>ainda não aberta</strong>' : ''}</li>`;
+  corpo.innerHTML = `<section><h3 class="mono">${esc(p.numero)}</h3>
+      <p>${varios ? `Prazos a renunciar (todos os ${p.prazos.length} deste processo):` : 'Prazo a renunciar:'}</p>
+      <ul class="lista prazos-renuncia">${p.prazos.map(prazo).join('')}</ul>
+      ${p.justificativa ? `<p>${esc(p.justificativa)}</p>` : ''}</section>
+    ${p.abrir ? `<p class="alerta" data-abrir>${varios ? 'Há intimação que ainda não foi aberta' : 'A intimação ainda não foi aberta'} no eproc. O sistema abre o prazo no eproc e, em seguida, lança a renúncia. Se o eproc não permitir abrir (intimação pelo DJEN), nada é renunciado.</p>` : ''}
+    ${p.conferir_cliente ? `<p class="alerta">${p.depende_do_cliente
+      ? 'A análise indicou que ainda há uma decisão ou informação pendente do cliente.'
+      : 'A análise não registrou se ainda há pendência do cliente.'}</p>
+      <label for="renuncia-ciente-pendencia"><input id="renuncia-ciente-pendencia" type="checkbox"> Conferi essa pendência e confirmo que posso renunciar ${varios ? 'a estes prazos' : 'a este prazo'}.</label>` : ''}
+    <p class="alerta">Ao confirmar, você autoriza lançar no eproc, pela conta do advogado, o evento “Renúncia ao Prazo”, sem documentos, encerrando ${varios ? 'os prazos acima' : 'o prazo acima'}.${p.tem_peca
+      ? ' A peça gerada ficará disponível para consulta, mas não será protocolada.' : ''}</p>`;
+  enviar.hidden = false;
+  enviar.textContent = varios ? 'Confirmar renúncia dos prazos' : 'Confirmar renúncia do prazo';
+  const cientePendencia = corpo.querySelector('#renuncia-ciente-pendencia');
+  enviar.disabled = Boolean(cientePendencia);
+  cientePendencia?.addEventListener('change', () => { enviar.disabled = !cientePendencia.checked; });
+  enviar.onclick = async () => {
+    if (enviar.disabled || (cientePendencia && !cientePendencia.checked)) return;
+    enviar.disabled = true;
+    enviar.textContent = 'Enfileirando…';
+    try {
+      await POST(`/api/processos/${id}/eproc/renunciar`, { versao: p.versao, assinatura: p.assinatura, confirmar: true,
+        confirmar_pendencia_cliente: cientePendencia?.checked === true });
+      if (m.open) m.close();
+      aviso('Renúncia na fila. Acompanhe a situação na lista.', 'ok');
+    } catch (err) {
+      const mensagem = err.message + ' Confira a situação do processo antes de tentar novamente.';
+      if (m.open) corpo.innerHTML = `<p class="alerta erro" role="alert">${esc(mensagem)}</p>`;
+      else aviso(mensagem, 'erro');
+      if (!S.eu && m.open) m.close();
+    } finally {
+      enviar.hidden = true;
+      if (m.open) fechar.focus();
+      recarregarTela();
+    }
+  };
+}
+
 async function abrirProtocoloLote(ids, sistema = S.sistema) {
   if (!ids.length || $('#protocolo-lote')) return;
   const eproc = ehEproc(sistema);
@@ -2537,6 +2607,7 @@ async function executarAcaoProcesso(id, b) {
       case 'protocolar': await abrirProtocoloLote([id], item?.sistema || S.sistema); return;
       case 'renunciar':
         if (b.dataset.chave) { await abrirRenuncia(id, b.dataset.chave); return; }
+        if (ehEproc(item?.sistema || S.sistema)) { await abrirRenunciaEproc(id); return; }
         // Várias intimações com renúncia possível: cada uma tem o próprio botão na aba Intimações.
         if (naPagina) {
           mudarAbaProcesso('intimacoes');
@@ -2553,13 +2624,13 @@ async function executarAcaoProcesso(id, b) {
         const eproc = ehEproc(item?.sistema);
         let dados;
         if (acao === 'registrar-recibo') {
-          const confirmacao = await perguntar(eproc ? 'Qual é o número do evento da petição nos autos do eproc?'
+          const confirmacao = await perguntar(eproc ? `Qual é o número do evento ${b.dataset.renunciaEproc ? 'da renúncia' : 'da petição'} nos autos do eproc?`
             : 'Digite o número do protocolo deste movimento no Projudi ou cole a mensagem “Operação realizada com sucesso. Protocolo: …”.', 'Registrar confirmação', { campo: 'Número ou mensagem do tribunal' });
           if (!confirmacao) return;
           dados = { confirmacao };
         } else {
           const tribunal = NOME_SIS[item?.sistema] || (eproc ? 'eproc' : 'Projudi');
-          const ato = b.dataset.renunciaId ? 'a renúncia não foi registrada' : 'o movimento não foi concluído';
+          const ato = b.dataset.renunciaId || b.dataset.renunciaEproc ? 'a renúncia não foi registrada' : 'o movimento não foi concluído';
           if (!await perguntar(`Você abriu o processo no ${tribunal} e confirmou que ${ato}? Isso libera um novo envio.`, 'Liberar novo envio')) return;
           dados = { sem_movimento: true };
         }

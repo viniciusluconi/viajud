@@ -13,8 +13,8 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import (analise, aprendizado, calculo, certificado, db, eproc, exportacao, gerador, openai_ia, protocolo,
-               renuncia, sistemas)
+from . import (analise, aprendizado, calculo, certificado, db, eproc, eproc_renuncia, exportacao, gerador, openai_ia,
+               protocolo, renuncia, sistemas)
 from .config import CLAUDE_MD, EM_ANDAMENTO, NOME_SISTEMA, SAIDA, SISTEMAS, TRABALHO, eh_eproc, ORIGENS_2G
 
 FILA_COLETA = {s: queue.Queue() for s in SISTEMAS}
@@ -319,6 +319,7 @@ def _publico(r, nomes, renuncias=()):
         "prazo_correndo": bool(r.get("prazo_correndo")),
         "tem_renuncia_incerta": any(t["estado"] == "incerto" for t in renuncias),
         **(renuncia.resumo(r, res, dados.get("intimacoes") or [], renuncias) if r["sistema"] == "projudi" else {}),
+        **(eproc_renuncia.resumo(r) if eh_eproc(r["sistema"]) else {}),
         "bloqueado_por": r.get("bloqueado_por"), "bloqueado_nome": nomes.get(r.get("bloqueado_por")),
         "bloqueado_em": r.get("bloqueado_em"), "visto_em": r.get("visto_em"), "atualizado_em": r.get("atualizado_em"),
         "versao": r.get("versao") or 0,
@@ -372,13 +373,18 @@ PRAZO_CORRENDO = ("(EXISTS(SELECT 1 FROM protocolos_projudi x WHERE x.processo_i
                   "AND x.estado IN ('falhou','incerto')) OR EXISTS(SELECT 1 FROM renuncias_projudi y WHERE "
                   "y.processo_id=p.id AND y.ciencia=1 AND y.recibo IS NULL AND y.estado IN ('falhou','incerto')))")
 
+# O protocolo do eproc da intimação atual é uma renúncia ao prazo (e não uma petição).
+RENUNCIA_EPROC = ("COALESCE((SELECT e.renuncia FROM protocolos_eproc e WHERE e.processo_id=p.id "
+                  "AND e.assinatura=p.assinatura), 0)")
+
 
 def listar_fila(sistema):
     """A fila reproduz a lista do tribunal: só os processos que estavam nela na última leitura. O que já tem protocolo
     no tribunal sai da lista na hora, sem esperar a próxima leitura: a intimação cumprida (petição protocolada, no
-    Projudi ou no eproc) e, no Projudi, a intimação com o prazo renunciado. O histórico continua na página do processo."""
+    Projudi ou no eproc) e a intimação com o prazo renunciado (no eproc, pelo mesmo registro do protocolo). O histórico
+    continua na página do processo."""
     sql = f"""SELECT p.*, t.estado AS estado_protocolo, t.ciencia, t.recibo, t.mensagem AS mensagem_protocolo,
-             {PRAZO_CORRENDO} AS prazo_correndo,
+             {PRAZO_CORRENDO} AS prazo_correndo, {RENUNCIA_EPROC} AS renuncia_eproc_atual,
              EXISTS(SELECT 1 FROM resumo_protocolos h WHERE h.processo_id=p.id AND h.estado='incerto') AS protocolo_incerto FROM processos p
              LEFT JOIN resumo_protocolos t ON t.processo_id=p.id AND t.assinatura=p.assinatura
              WHERE sistema=? AND presente=1"""
@@ -412,7 +418,7 @@ def _sem_renunciadas(r, historico):
 
 def detalhe(pid):
     r = db.um(f"""SELECT p.*, t.estado AS estado_protocolo, t.ciencia, t.recibo, t.mensagem AS mensagem_protocolo,
-                 {PRAZO_CORRENDO} AS prazo_correndo
+                 {PRAZO_CORRENDO} AS prazo_correndo, {RENUNCIA_EPROC} AS renuncia_eproc_atual
                  FROM processos p LEFT JOIN resumo_protocolos t
                  ON t.processo_id=p.id AND t.assinatura=p.assinatura WHERE p.id=?""", (pid,))
     if not r:
@@ -436,6 +442,7 @@ def detalhe(pid):
         historico = eproc.historico(pid)
         out.update(assinatura=r["assinatura"], protocolos=historico,
                    tem_protocolo_incerto=any(t["estado"] == "incerto" for t in historico))
+        out.update(eproc_renuncia.resumo({**r, "protocolo_incerto": out["tem_protocolo_incerto"]}))
     out["versoes"] = db.todos("""SELECT v.versao, v.adendo, v.criado_em, v.arquivos, u.nome AS usuario FROM versoes v
                                  LEFT JOIN usuarios u ON u.id = v.usuario_id WHERE v.processo_id=? ORDER BY v.versao DESC""",
                               (pid,))

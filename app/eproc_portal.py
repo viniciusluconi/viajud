@@ -491,6 +491,90 @@ def peticionar(nav, alvo, evento, prazos, documentos, pasta, etapa, substituir=(
         return _enviar(pag, alvo, ultimo, evento, prazos, documentos, pasta, etapa, substituir)
 
 
+# Renúncia ao prazo: evento próprio do formulário Movimentar/Peticionar, sem documentos (manuais do eproc para
+# advogados do TJSP e do TJMG: "Renúncia ao Prazo", com os prazos marcados e nenhum documento). O nome exato varia
+# entre tribunais e versões; o evento é escolhido pela lista que o próprio eproc oferece no processo.
+RE_EVENTO_RENUNCIA = re.compile(r"ren[uú]ncia\s+(?:ao|de|do)\s+prazos?", re.I)
+RE_CONFIRMA_RENUNCIA = r"(?:o peticionamento|a movimentação|a renúncia(?: ao prazo)?)"
+
+
+def _simples(texto):
+    texto = unicodedata.normalize("NFKD", str(texto or "").casefold())
+    return " ".join("".join(c for c in texto if not unicodedata.combining(c)).split())
+
+
+def renunciar(nav, alvo, prazos, etapa):
+    """Lança a renúncia aos prazos indicados e devolve (sequência do evento nos autos, nome do evento usado)."""
+    with _formulario(nav, alvo) as (pag, ultimo):
+        return _enviar_renuncia(pag, alvo, ultimo, prazos, etapa)
+
+
+def _enviar_renuncia(pag, alvo, ultimo, prazos, etapa):
+    numero = alvo["numero"]
+    avisos = []
+    envio_final = False
+    def dialogo(d):
+        if envio_final and d.type == "confirm" and re.fullmatch(
+                r"\s*(?:Confirma|Deseja (?:confirmar|realizar)) " + RE_CONFIRMA_RENUNCIA +
+                r"(?: (?:no|do) processo " + re.escape(numero) + r")?\s*\?\s*", d.message, re.I):
+            d.accept()
+            return
+        avisos.append(d.message)
+        d.dismiss()
+    pag.on("dialog", dialogo)
+    try:
+        if not prazos:
+            raise ErroPortal("Nenhum prazo foi indicado para a renúncia.")
+        etapa("Escolhendo o evento de renúncia ao prazo no eproc.")
+        nomes = [e for e in _opcoes(pag, "txtEvento", "lblListarEvento") if RE_EVENTO_RENUNCIA.fullmatch(e.strip())
+                 and not re.search(r"ci[eê]ncia", e, re.I)]
+        if len(nomes) != 1:
+            raise ErroPortal("O eproc não ofereceu um único evento de renúncia ao prazo neste processo. Nada foi enviado.")
+        evento = nomes[0]
+        _escolher(pag, "txtEvento", "lblListarEvento", evento, aberto=True)
+        if not pag.locator("#hdnEvento").input_value():
+            raise ErroPortal("O eproc não confirmou o evento de renúncia ao prazo.")
+        try:
+            _marcar_prazos(pag, prazos, marcar=True)
+        except ErroPortal:
+            raise ErroPortal("O formulário do eproc não mostra todos os prazos deste processo para a renúncia. "
+                             "Nada foi enviado.") from None
+        # Os PDFs que estiverem na seleção seguiriam junto com a renúncia.
+        if pag.locator(DOCS).count():
+            raise ErroPortal("Há PDFs pendentes na seleção de documentos do eproc. Retire-os no eproc antes de "
+                             "renunciar: eles seriam juntados com a renúncia. Nada foi enviado.")
+        _autos(pag, numero, formulario=True)
+        _marcar_prazos(pag, prazos, marcar=False)
+        if avisos or pag.locator("#txtEvento").input_value().strip() != evento:
+            raise ErroPortal("O tribunal exibiu um aviso ou alterou o evento. Confira a movimentação no eproc.")
+        if not _oficial(pag.locator("#frmProcessoLista").evaluate("f=>f.action")):
+            raise ErroPortal("O formulário não aponta para o eproc.")
+        botao = pag.get_by_role("button", name="Peticionar", exact=True).last
+        botao.click(trial=True)
+        etapa("Renunciando ao prazo pela sessão do advogado no eproc.", enviando=True)
+        envio_final = True
+        with pag.expect_navigation(wait_until="domcontentloaded", timeout=60000):
+            botao.click()
+        return _conferir_renuncia(pag, numero, alvo["url"], ultimo), evento
+    except ErroNavegador:
+        if avisos:
+            raise ErroPortal("O eproc solicitou uma conferência. " + re.sub(r"https?://\S+", "", avisos[-1])[:220]) from None
+        raise ErroPortal("O eproc não confirmou a etapa atual. Confira a sessão e a movimentação do processo.") from None
+
+
+def _conferir_renuncia(pag, numero, url, ultimo):
+    """O evento novo nos autos, sem documentos, cuja descrição fala em renúncia ao prazo."""
+    if not pag.locator("#txtNumProcesso").is_visible() or not pag.locator("#tblEventos").is_visible():
+        pag.goto(url, wait_until="domcontentloaded")
+    _autos(pag, numero)
+    pag.locator('#tblEventos tr[id^="trEvento"]').first.wait_for()
+    novos = [e for e in _eventos(pag) if e["seq"] > ultimo and not e["links"]
+             and re.search(r"renuncia\w*\s+(?:ao|de|do)\s+prazo", _simples(e["descricao"]))]
+    if len(novos) == 1:
+        return novos[0]["seq"]
+    raise ErroPortal("Não foi possível identificar nos autos o evento da renúncia.")
+
+
 def _retirar_pendente(pag, numero, anterior):
     id_doc = anterior["id"]
     atual = next((l for l in _linhas_documentos(pag, numero) if l["id"] == id_doc), None)

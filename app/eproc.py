@@ -18,6 +18,7 @@ from . import eproc_portal as portal
 
 Erro = protocolo.ErroProtocolo
 INCERTO = "O eproc pode ter recebido a petição. Confira o evento nos autos antes de autorizar outro envio."
+INCERTO_RENUNCIA = "O eproc pode ter registrado a renúncia. Confira o evento nos autos antes de tentar novamente."
 PASTA = DADOS / "protocolos-eproc"
 EVENTOS = ["PETIÇÃO", "PETIÇÃO - JUNTADA DE DOCUMENTO", "PETIÇÃO - EMENDA A INICIAL",
            "EXECUÇÃO/CUMPRIMENTO DE SENTENÇA", "PETIÇÃO - IMPUGNAÇÃO AOS CÁLCULOS",
@@ -203,7 +204,7 @@ def _diagnostico_pendentes(html, sufixo="pendentes"):
         antigo.unlink(missing_ok=True)
 
 
-def _abrir_pendentes(nav, prot, p, assinatura, etapa):
+def _abrir_pendentes(nav, prot, p, assinatura, etapa, renuncia=False):
     """Abre no eproc o prazo das intimações pendentes deste processo e confere, relendo as listas, que ele abriu."""
     from . import pipeline
     alvo, url_lista = _ler(nav, p["numero"], assinatura)
@@ -211,6 +212,11 @@ def _abrir_pendentes(nav, prot, p, assinatura, etapa):
         return alvo
     if portal.abrir_prazo(nav, url_lista, alvo, etapa, _diagnostico_pendentes,
                           lambda: _marcar_ciencia(prot)) == portal.NAO_APTO:
+        if renuncia:
+            # Sem prazo aberto não há o que renunciar no formulário: nada é lançado.
+            _marcar_ciencia(prot, 0)
+            raise Erro("O eproc não permite abrir este prazo (intimação pelo DJEN: ele abre sozinho depois da "
+                       "publicação). Nada foi renunciado. Tente de novo depois que o prazo abrir.")
         # O eproc não deixa abrir (intimação pelo DJEN: o prazo abre sozinho depois da publicação). A petição antes do
         # início do prazo é tempestiva (CPC, art. 218, § 4º): protocola sem abrir.
         _marcar_ciencia(prot, 0)
@@ -361,7 +367,8 @@ def iniciar(pid, json_pedido, uploads, usuario):
                 documentos,pasta,estado,mensagem,atualizado_em) VALUES(?,?,?,?,?,?,?,?,'preparando',?,?)
                 ON CONFLICT(processo_id,assinatura) DO UPDATE SET versao=excluded.versao,usuario_id=excluded.usuario_id,
                 evento=excluded.evento,prazos=excluded.prazos,documentos=excluded.documentos,pasta=excluded.pasta,
-                estado='preparando',mensagem=excluded.mensagem,atualizado_em=excluded.atualizado_em RETURNING id""",
+                estado='preparando',mensagem=excluded.mensagem,atualizado_em=excluded.atualizado_em,
+                renuncia=0,status_analise=NULL RETURNING id""",
                 (pid, pedido.assinatura, pedido.versao, usuario["id"], pedido.evento, db.json_texto(selecionados),
                  db.json_texto(docs), pasta.name, msg, agora)).fetchone()["id"]
             con.execute("UPDATE processos SET status='protocolando',mensagem=?,bloqueado_por=?,"
@@ -398,8 +405,9 @@ def _encerrar(con, r, estado, mensagem, recibo=None):
     con.execute("UPDATE protocolos_eproc SET estado=?,mensagem=?,recibo=?,atualizado_em=? WHERE id=?",
                 (estado, mensagem, recibo, db.agora(), r["id"]))
     if r["estado"] != "incerto":
-        con.execute("UPDATE processos SET status='concluido',mensagem=?,atualizado_em=? WHERE id=? AND status='protocolando'",
-                    (mensagem, db.agora(), r["processo_id"]))
+        # A renúncia devolve a situação da análise (com ou sem peça); a petição, a da peça pronta.
+        con.execute("UPDATE processos SET status=?,mensagem=?,atualizado_em=? WHERE id=? AND status='protocolando'",
+                    (r["status_analise"] or "concluido", mensagem, db.agora(), r["processo_id"]))
 
 
 def _falha(prot, mensagem):
@@ -413,7 +421,8 @@ def _falha(prot, mensagem):
         elif r and r["estado"] == "enviando":
             # Guarda o motivo real (sem endereços, que levam o token da sessão) para orientar a conferência.
             detalhe = re.sub(r"https?://\S+", "", str(mensagem or "")).strip()[:200]
-            _encerrar(con, r, "incerto", f"{INCERTO} Detalhe: {detalhe}" if detalhe else INCERTO)
+            incerto = INCERTO_RENUNCIA if r["renuncia"] else INCERTO
+            _encerrar(con, r, "incerto", f"{incerto} Detalhe: {detalhe}" if detalhe else incerto)
 
 
 def recuperar():
@@ -426,6 +435,9 @@ def executar(nav, prot):
     r = db.um("SELECT * FROM protocolos_eproc WHERE id=?", (prot,))
     if not r or r["estado"] != "preparando":
         return
+    if r["renuncia"]:
+        from . import eproc_renuncia
+        return eproc_renuncia.executar(nav, r)
     def etapa(msg, enviando=False):
         _etapa(prot, msg, enviando)
     try:
@@ -460,7 +472,7 @@ def executar(nav, prot):
 
 
 def historico(pid):
-    linhas = db.todos("""SELECT t.id,t.assinatura,t.versao,t.evento,t.prazos,t.documentos,t.estado,t.ciencia,t.recibo,
+    linhas = db.todos("""SELECT t.id,t.assinatura,t.versao,t.evento,t.prazos,t.documentos,t.estado,t.ciencia,t.recibo,t.renuncia,
         t.mensagem,t.atualizado_em,t.usuario_id,u.nome AS usuario FROM protocolos_eproc t
         LEFT JOIN usuarios u ON u.id=t.usuario_id WHERE processo_id=? ORDER BY t.id DESC""", (pid,))
     for t in linhas:
@@ -475,12 +487,14 @@ def conferir(pid, prot, dados, usuario):
         r = con.execute("SELECT * FROM protocolos_eproc WHERE id=? AND processo_id=? AND estado='incerto'", (prot, pid)).fetchone()
         if not r or usuario["id"] != r["usuario_id"] and not usuario["admin"]:
             raise Erro("Conferência indisponível para este protocolo.")
+        ato = "a renúncia" if r["renuncia"] else "a petição"
         if dados.get("sem_movimento") is True:
-            _encerrar(con, r, "falhou", "O usuário conferiu nos autos que a petição não foi protocolada.")
+            _encerrar(con, r, "falhou", f"O usuário conferiu nos autos que {ato} não foi " +
+                      ("registrada." if r["renuncia"] else "protocolada."))
             return
         seq = re.fullmatch(r"(?:Evento\s+)?([1-9]\d{0,8})", str(dados.get("confirmacao", "")).strip(), re.I)
         if not seq:
-            raise Erro("Informe o número do evento da petição conferida nos autos.")
+            raise Erro(f"Informe o número do evento d{ato} conferida nos autos.")
         try:
             _encerrar(con, r, "cumprido", "Evento conferido nos autos pelo usuário.", "Evento " + seq[1])
         except sqlite3.IntegrityError:

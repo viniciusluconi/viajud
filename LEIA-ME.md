@@ -2,7 +2,7 @@
 
 App web do escritório, instalado na VPS. Ele entra sozinho no Projudi e no eproc (TJPR) com CPF, senha e o código 2FA, lê as intimações pendentes, exporta o processo completo pelo próprio sistema do tribunal nos processos que você escolher, analisa com o provedor de IA escolhido pela equipe, calcula o débito quando for o caso e gera a peça em PDF e DOCX com o timbrado, pronta para baixar.
 
-- **Fila por sistema:** no menu **Intimações**, escolha Projudi (Mesa do Advogado › Intimações, nas situações Aguardando ciência e Aguardando cumprimento) e eproc (Painel do Advogado › Citações/Intimações, nas situações Pendentes de citação/intimação e Com prazo em aberto), com os mesmos dados da lista de cada sistema. A lista do aplicativo reproduz a do tribunal: o que está visível no Projudi ou no eproc aparece aqui, e o processo sai da lista quando sai do tribunal (na próxima atualização). A intimação que já tem protocolo no tribunal pelo app (petição protocolada no Projudi ou no eproc, ou prazo renunciado no Projudi) sai da lista na hora, sem esperar a atualização; o histórico continua na página do processo. Não há arquivamento interno.
+- **Fila por sistema:** no menu **Intimações**, escolha Projudi (Mesa do Advogado › Intimações, nas situações Aguardando ciência e Aguardando cumprimento) e eproc (Painel do Advogado › Citações/Intimações, nas situações Pendentes de citação/intimação e Com prazo em aberto), com os mesmos dados da lista de cada sistema. A lista do aplicativo reproduz a do tribunal: o que está visível no Projudi ou no eproc aparece aqui, e o processo sai da lista quando sai do tribunal (na próxima atualização). A intimação que já tem protocolo no tribunal pelo app (petição protocolada ou prazo renunciado, no Projudi ou no eproc) sai da lista na hora, sem esperar a atualização; o histórico continua na página do processo. Não há arquivamento interno.
 - **Manual:** você seleciona um, vários ou todos os processos e manda "Gerar peças" ou "Só baixar os autos". Não há agendamento.
 - **Página do processo:** cada processo abre numa página própria, com abas (Análise, Peça, Intimações e Autos) e a peça em PDF visível ao lado do ajuste.
 - **Bloqueio:** quando alguém começa a trabalhar num processo, ele fica com essa pessoa até ela liberar. Os outros usuários veem quem está com ele e não conseguem alterá-lo.
@@ -113,6 +113,14 @@ Abra o PDF para revisá-lo, acrescente os comprovantes e confira o tipo e o sigi
 Se um PDF já estiver na seleção do eproc, o aplicativo confere seu conteúdo e reaproveita o arquivo quando ele corresponde ao envio. Se a seleção contiver uma versão anterior da peça, confira as versões indicadas e marque **Substituir o PDF** para autorizar a troca ao peticionar.
 
 O aplicativo registra o número do evento nos autos. Se o tribunal perder a conexão depois do envio final, o processo fica em **Conferir protocolo**. Abra os autos e registre o número do evento da petição ou confirme que a movimentação não ocorreu.
+
+### Renunciar prazo no eproc
+
+**Renunciar prazo** fica disponível após a análise de uma intimação do eproc de primeiro grau, com ou sem peça. Sem peça, é o botão em destaque na linha; com peça pronta, fica em **Mais ações** (na lista e na página do processo). O eproc não tem um botão próprio: a renúncia é o evento **Renúncia ao Prazo** do formulário Movimentar/Peticionar, lançado sem documentos. Um pedido encerra de uma vez **todos os prazos do processo** que estão na lista do eproc (com várias intimações, o botão se chama **Renunciar prazos**).
+
+A confirmação mostra cada prazo (evento, data de envio e fim do prazo). Quando a análise indica decisão pendente do cliente, ou não registra se há pendência numa análise sem peça, é preciso marcar **Conferi essa pendência** antes de confirmar. Se a intimação ainda estiver pendente de citação/intimação, o aplicativo primeiro usa **Abrir Prazo**, como no protocolo, e depois lança a renúncia; se o eproc não deixar abrir (intimação pelo DJEN), nada é renunciado e dá para tentar de novo depois que o prazo abrir.
+
+O aplicativo escolhe o evento de renúncia na lista que o próprio eproc oferece no processo (não usa **Ciência, com Renúncia ao Prazo**), marca os prazos, confere que não há PDF pendente na seleção de documentos do eproc (ele seguiria junto com a renúncia) e só então envia. O número do evento nos autos aparece no histórico do processo como **prazo renunciado**, e o processo sai da lista na hora. A peça gerada continua disponível para consulta, mas não pode mais ser protocolada por esta intimação. Se a conexão cair depois do envio, o processo fica em **Conferir renúncia**: abra os autos e registre o número do evento ou confirme que a renúncia não entrou.
 
 ### Chat de IA
 

@@ -7,11 +7,15 @@ function secaoProtocoloEproc(d) {
     const prazos = p.prazos.length ? p.prazos.map(a => 'evento ' + a.seq).join(', ') : 'nenhum prazo encerrado';
     const conferir = p.estado === 'incerto' && (p.usuario_id === S.eu.id || S.eu.admin);
     const aberta = p.ciencia && !p.recibo ? ' <strong>O prazo foi aberto pelo sistema e está correndo.</strong>' : '';
-    return `<div class="intim"><strong>${esc(p.recibo ? p.recibo + ' no eproc' : p.mensagem)}</strong>${aberta}
+    // Renúncia ao prazo: mesmo registro, sem documentos.
+    const titulo = p.recibo ? `${p.recibo} no eproc${p.renuncia ? ' · prazo renunciado' : ''}` : p.mensagem;
+    const ato = p.renuncia ? 'da renúncia' : 'da petição';
+    const marca = p.renuncia ? ' data-renuncia-eproc="1"' : '';
+    return `<div class="intim"><strong>${esc(titulo)}</strong>${aberta}
       <div class="ajuda">${esc(p.evento)} · versão ${p.versao} · ${esc(quando(p.atualizado_em))}${p.usuario ? ' · ' + esc(p.usuario) : ''}</div>
-      <div>Prazos: ${esc(prazos)}</div>${listaHtml(p.documentos.map(a => a.nome))}
-      ${conferir ? `<div class="linha"><button class="btn peq" data-acao="registrar-recibo" data-id="${d.id}" data-prot="${p.id}">Registrar o evento da petição</button>
-      <button class="btn peq" data-acao="liberar-reenvio" data-id="${d.id}" data-prot="${p.id}">Conferi: a petição não entrou</button></div>` : ''}</div>`;
+      <div>${p.renuncia ? 'Prazos renunciados' : 'Prazos'}: ${esc(prazos)}</div>${p.renuncia ? '' : listaHtml(p.documentos.map(a => a.nome))}
+      ${conferir ? `<div class="linha"><button class="btn peq" data-acao="registrar-recibo" data-id="${d.id}" data-prot="${p.id}"${marca}>Registrar o evento ${ato}</button>
+      <button class="btn peq" data-acao="liberar-reenvio" data-id="${d.id}" data-prot="${p.id}"${marca}>Conferi: a ${p.renuncia ? 'renúncia' : 'petição'} não entrou</button></div>` : ''}</div>`;
   }).join('');
   return `<section class="secao" id="protocolo-processo" tabindex="-1"><h2>Protocolo no eproc</h2>${historico}</section>`;
 }
