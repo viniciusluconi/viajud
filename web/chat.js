@@ -18,6 +18,9 @@ const SUGESTOES_CHAT = [
   ['Riscos e alternativas', 'Quais são os riscos e as alternativas neste caso?'],
   ['Gerar a peça', 'Gere a peça adequada para a intimação pendente.'],
 ];
+// Tamanho das respostas, escolhido na caixa de mensagem e guardado no perfil (vale no app do iPhone também).
+const TAMANHOS_CHAT = [['concisa', 'Concisa', 'Só o essencial, em tópicos curtos'],
+  ['equilibrada', 'Equilibrada', 'Os fundamentos principais'], ['detalhada', 'Detalhada', 'Fundamentos, riscos e alternativas']];
 const SUGESTOES_GERAL = [
   ['Resumo do dia', 'Faça o resumo do dia: intimações novas, prazos próximos e peças prontas para protocolar.'],
   ['Prazos da semana', 'Quais intimações vencem nos próximos 7 dias e ainda não têm peça?'],
@@ -105,6 +108,9 @@ function htmlCaixaChat(geral) {
               <input type="file" id="chat-arquivo" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.doc,.odt,.rtf">${icone('plus')}</label>
             <textarea id="chat-texto" rows="1" aria-label="Mensagem para a IA" aria-autocomplete="list" aria-controls="chat-mencoes"
               placeholder="${geral ? 'Pergunte sobre o escritório…' : 'Pergunte sobre o processo…'}"></textarea>
+            <label class="chat-tamanho" title="Tamanho das respostas da IA">${icone('filter-variant')}
+              <select id="chat-tamanho" aria-label="Tamanho das respostas da IA">${TAMANHOS_CHAT.map(([valor, rotulo, dica]) =>
+                `<option value="${valor}" title="${esc(dica)}">${rotulo}</option>`).join('')}</select></label>
             <button type="submit" class="chat-btn enviar" id="chat-enviar" aria-label="Enviar" title="Enviar (Enter)">${icone('enviar')}</button>
             <button type="button" class="chat-btn parar" id="chat-parar" aria-label="Parar a resposta" title="Parar a resposta" hidden>${icone('parar')}</button>
           </div>
@@ -182,6 +188,15 @@ function ligarChat(painel) {
   $('#chat-form', painel).addEventListener('submit', (e) => { e.preventDefault(); enviarChat(); });
   $('#chat-arquivo', painel).addEventListener('change', (e) => { anexarChat([...e.target.files]); e.target.value = ''; });
   $('#chat-parar', painel).addEventListener('click', pararChat);
+  const tamanho = $('#chat-tamanho', painel);
+  tamanho.value = S.eu?.chat_respostas || 'concisa';
+  tamanho.addEventListener('change', async () => {
+    const antes = S.eu?.chat_respostas || 'concisa';
+    try {
+      const r = await api('PATCH', '/api/perfil', { chat_respostas: tamanho.value });
+      S.eu = { ...S.eu, chat_respostas: r.chat_respostas };
+    } catch (e) { tamanho.value = antes; falha(e); }
+  });
   $('#chat-conversas', painel)?.addEventListener('change', (e) => abrirConversaChat(Number(e.target.value)));
   const listaMencoes = $('#chat-mencoes', painel);
   listaMencoes.addEventListener('mousedown', (e) => e.preventDefault());      // o foco fica no campo
@@ -242,6 +257,9 @@ function ligarChat(painel) {
     else if (alvo.hasAttribute('data-cp-descartar')) descartarPropostaChat(alvo.closest('[data-prop]'));
     else if (alvo.hasAttribute('data-cp-peca')) mudarAbaProcesso('peca');
     else if (alvo.dataset.chatPdf) abrirPdfChat(alvo.dataset.chatPdf, alvo.dataset.nome, alvo.dataset.versao, Number(alvo.dataset.pid));
+    else if (alvo.hasAttribute('data-chat-copiar')) copiarRespostaChat(alvo);
+    else if (alvo.dataset.regra) regraChat(alvo, alvo.dataset.regra, alvo.dataset.acao);
+    else if (alvo.dataset.chatProtocolar) protocolarChat(Number(alvo.dataset.chatProtocolar));
   });
 }
 
@@ -583,9 +601,13 @@ function htmlPassosChat(passos, chave, trabalhando) {
     <ul>${passos.map(p => `<li>${esc(p.texto)}</li>`).join('')}</ul></details>`;
 }
 
+const semSugestoesChat = (t) => String(t || '').replace(/<sugest(?:oes|ões)>[\s\S]*$/i, '').replace(/<s[ugestõoe]{0,9}$/i, '').trimEnd();
+
 function htmlParteChat(p, viva) {
-  if (p.tipo === 'texto') return `<div class="chat-md">${mdChat(p.texto)}</div>`;
+  if (p.tipo === 'texto') { const t = semSugestoesChat(p.texto); return t ? `<div class="chat-md">${mdChat(t)}</div>` : ''; }
+  if (p.tipo === 'sugestoes') return '';
   if (p.tipo === 'peca') return htmlPecaChat(p);
+  if (p.tipo === 'regra') return htmlRegraChat(p, viva);
   if (p.tipo === 'proposta') return htmlPropostaChat(p, viva);
   if (p.tipo === 'erro') return `<div class="alerta erro">${esc(p.texto)}</div>`;
   if (p.tipo === 'aviso') return `<div class="chat-passo">${esc(p.texto)}</div>`;
@@ -608,6 +630,14 @@ function textoUsuarioChat(m) {
   return html.replace(/\n/g, '<br>');
 }
 
+// Ordem de leitura (a mesma do servidor, chat.ordenar_partes): o texto com as consultas, depois a peça e, no fim, o
+// aviso de interrupção ou a falha. A IA pode chamar gerar_peca antes de escrever o relatório: a peça fica por último.
+const ORDEM_PARTES_CHAT = { peca: 1, proposta: 1, regra: 1, aviso: 2, erro: 2, sugestoes: 3 };
+function ordenarPartesChat(partes) {
+  return partes.map((p, i) => ({ p, i, g: ORDEM_PARTES_CHAT[p.tipo] || 0 }))
+    .sort((a, b) => a.g - b.g || a.i - b.i).map(x => x.p);
+}
+
 function htmlMensagemChat(m, viva = false) {
   if (m.papel === 'usuario') {
     const textos = textoUsuarioChat(m);
@@ -615,15 +645,48 @@ function htmlMensagemChat(m, viva = false) {
       `<a class="chat-anexo" href="/api/chat/conversas/${CHAT.atual.id}/anexos/${p.id}" target="_blank" rel="noopener">${icone('anexo')}<span>${esc(p.nome)}</span></a>`).join('');
     return `<div class="chat-msg usuario"><div class="chat-balao">${textos ? `<div>${textos}</div>` : ''}${anexos ? `<div class="chat-anexos">${anexos}</div>` : ''}</div></div>`;
   }
+  const partes = ordenarPartesChat(m.partes);
+  const ultima = m.partes.at(-1);                      // a última que chegou (a consulta em andamento)
+  const leitura = partes.filter(p => !ORDEM_PARTES_CHAT[p.tipo]);
   let corpo = '';
-  for (let i = 0; i < m.partes.length; i++) {
-    if (m.partes[i].tipo !== 'atividade') { corpo += htmlParteChat(m.partes[i], viva); continue; }
+  for (let i = 0; i < leitura.length; i++) {
+    if (leitura[i].tipo !== 'atividade') { corpo += htmlParteChat(leitura[i], viva); continue; }
     const inicio = i;
-    while (i + 1 < m.partes.length && m.partes[i + 1].tipo === 'atividade') i++;
-    corpo += htmlPassosChat(m.partes.slice(inicio, i + 1), `${m.id ?? 'viva'}-${inicio}`, viva && i === m.partes.length - 1);
+    while (i + 1 < leitura.length && leitura[i + 1].tipo === 'atividade') i++;
+    const grupo = leitura.slice(inicio, i + 1);
+    corpo += htmlPassosChat(grupo, `${m.id ?? 'viva'}-${inicio}`, viva && grupo.includes(ultima));
   }
-  const pensando = viva && !m.partes.length ? `<div class="chat-passo">${icone('loading')}<span>Pensando…</span></div>` : '';
-  return `<div class="chat-msg assistente${viva ? ' viva' : ''}">${corpo}${pensando}</div>`;
+  // Ainda sem nada, ou com a peça já pedida e o relatório por vir.
+  if (viva && (!ultima || ORDEM_PARTES_CHAT[ultima.tipo])) corpo += `<div class="chat-passo">${icone('loading')}<span>Pensando…</span></div>`;
+  corpo += partes.filter(p => ORDEM_PARTES_CHAT[p.tipo]).map(p => htmlParteChat(p, viva)).join('');
+  const acoes = !viva && m.partes.some(p => p.tipo === 'texto' && semSugestoesChat(p.texto))
+    ? `<div class="chat-acoes"><button type="button" class="chat-acao" data-chat-copiar aria-label="Copiar a resposta" title="Copiar a resposta">${icone('content-copy')}</button></div>` : '';
+  return `<div class="chat-msg assistente${viva ? ' viva' : ''}">${corpo}${acoes}</div>`;
+}
+
+// Copia a resposta com a formatação (negrito, listas e tabelas colam assim no Word e no e-mail) e em texto simples.
+async function copiarRespostaChat(botao) {
+  const blocos = $$('.chat-md', botao.closest('.chat-msg'));
+  if (!blocos.length) return;
+  const caixa = document.createElement('div');
+  for (const b of blocos) caixa.append(...b.cloneNode(true).childNodes);
+  for (const a of caixa.querySelectorAll('a')) a.replaceWith(...a.childNodes);   // links do Viajud não valem fora dele
+  const texto = blocos.map(b => b.innerText.trim()).join('\n\n');
+  let ok = false;
+  try {
+    if (window.ClipboardItem && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([caixa.innerHTML], { type: 'text/html' }),
+        'text/plain': new Blob([texto], { type: 'text/plain' }),
+      })]);
+      ok = true;
+    }
+  } catch { /* sem permissão para HTML: copia só o texto */ }
+  if (!ok) ok = await copiarTexto(texto);
+  if (!ok) return aviso('Não foi possível copiar a resposta.', 'erro');
+  botao.innerHTML = icone('clipboard-check-outline');
+  botao.title = 'Copiada';
+  setTimeout(() => { if (botao.isConnected) { botao.innerHTML = icone('content-copy'); botao.title = 'Copiar a resposta'; } }, 1600);
 }
 
 function htmlVazioChat() {
@@ -631,20 +694,58 @@ function htmlVazioChat() {
     const nome = (S.eu?.nome || '').split(/\s+/)[0];
     return `<div class="chat-vazio geral">
         <h2>${icone('chat')}${nome ? `Olá, ${esc(nome)}. Como posso ajudar?` : 'Como posso ajudar?'}</h2>
-        <p>Pergunte sobre as intimações, os prazos e os processos do escritório. Use <strong>@</strong> para citar um
-          processo ou um sistema.</p>
+        <p>Intimações, prazos e processos do escritório. Use <strong>@</strong> para citar um processo.</p>
         ${htmlResumoChat()}
       </div>`;
   }
   return `<div class="chat-vazio">
       <h2>${icone('chat')}Converse sobre este processo</h2>
-      <p>A IA lê os autos, a análise e a peça com as instruções do escritório. Peça a peça na conversa e ela é gerada
-        com as mesmas regras do botão das intimações.</p>
+      <p>A IA lê os autos, a análise e a peça atual. Para gerar a peça, é só pedir.</p>
     </div>`;
+}
+
+// Próximos passos acima da caixa de mensagem: os que a IA sugeriu no fim da última resposta (o bloco <sugestoes>);
+// sem eles, os da situação: autos por baixar, peça por gerar ou por revisar, prazos do dia.
+function sugestoesProcessoChat(d) {
+  if (!d) return SUGESTOES_CHAT;
+  const s = [];
+  if (!d.tem_coleta) s.push(['Baixar os autos', 'Baixe os autos deste processo e me diga o que a intimação pede.']);
+  if (d.protocolo) s.push(['Próximos passos', 'A petição foi protocolada. Quais são os próximos passos do processo?']);
+  else if (podeProtocolar(d)) s.push(['Revisar a peça', 'Revise a peça atual e diga o que conferir antes de protocolar.']);
+  else if (!d.versao || !d.analise_atual) s.push(['Gerar a peça', 'Gere a peça adequada para a intimação pendente.']);
+  s.push(['Prazo da intimação', 'O que a última intimação determina e qual é o prazo?'],
+    ['Resumo do processo', 'Resuma o processo e a situação atual.'], ['Riscos e alternativas', 'Quais são os riscos e as alternativas neste caso?']);
+  return s.slice(0, 4);
+}
+
+function sugestoesGeralChat(r) {
+  const s = [['Resumo do dia', SUGESTOES_GERAL[0][1]]];
+  const urgente = r?.prazos?.itens?.[0];
+  if (urgente) s.push([`O que falta no ${urgente.numero.slice(0, 7)}…`, `O que falta fazer no @${urgente.numero}?`]);
+  if (r?.prazos?.total) s.push(['Prazos da semana', SUGESTOES_GERAL[1][1]]);
+  if (r?.novas?.total) s.push(['Intimações novas', 'Quais intimações chegaram e o que cada uma pede?']);
+  if (r?.prontas?.total) s.push(['Prontas para protocolar', SUGESTOES_GERAL[3][1]]);
+  s.push(['Aguardando cliente', SUGESTOES_GERAL[2][1]]);
+  return s.slice(0, 4);
+}
+
+function sugestoesAtuaisChat() {
+  const ultima = [...(CHAT.atual?.mensagens || [])].reverse().find(m => m.papel === 'assistente');
+  const ia = ultima?.partes.find(p => p.tipo === 'sugestoes')?.itens || [];
+  if (ia.length) return ia.map(t => [t, t, true]);
+  return CHAT.modo === 'geral' ? sugestoesGeralChat(CHAT.resumo) : sugestoesProcessoChat(CHAT.processo);
+}
+
+function renderSugestoesChat() {
+  const caixa = chatVisivel() && $('#chat-sugestoes');
+  if (!caixa) return;
+  caixa.innerHTML = sugestoesAtuaisChat().map(([rotulo, texto, ia]) => `<button type="button" class="chat-sugestao${ia ? ' ia' : ''}"
+      data-chat-sugestao="${esc(texto)}" title="${esc(texto)}" ${CHAT.viva || !CHAT.disponivel ? 'disabled' : ''}>${esc(rotulo)}</button>`).join('');
 }
 
 function renderMensagensChat() {
   if (!chatVisivel()) return;
+  renderSugestoesChat();
   const caixa = $('#chat-mensagens');
   const msgs = CHAT.atual?.mensagens || [];
   const vazio = !msgs.length && !CHAT.viva;
@@ -787,7 +888,7 @@ function aplicarEventoChat(ev, cid) {
     const ult = viva.partes.at(-1);
     if (ult?.tipo === 'texto') ult.texto += ev.texto; else viva.partes.push({ tipo: 'texto', texto: ev.texto });
     renderVivaChat();
-  } else if (ev.tipo === 'atividade' || ev.tipo === 'proposta' || ev.tipo === 'peca') {
+  } else if (ev.tipo === 'atividade' || ev.tipo === 'proposta' || ev.tipo === 'peca' || ev.tipo === 'regra') {
     viva.partes.push(ev.parte);
     renderVivaChat();
     if (ev.tipo === 'peca') {                                // a página passa a acompanhar a geração
@@ -845,41 +946,93 @@ async function acompanharPecasChat(forcar = false) {
   if (partes.some(p => pecaPendente(p, CHAT.processos[p.processo_id]))) CHAT.timerPecas = setTimeout(acompanharPecasChat, 4000);
 }
 
-function arquivoPecaChat(a, tipo, versao, pid) {
-  const url = urlArquivo(a);
-  const nome = a.nome || (tipo === 'pdf' ? 'Peça.pdf' : 'Peça.docx');
-  const corpo = `<span class="ca-icone ${tipo}">${tipo.toUpperCase()}</span><span class="ca-nome">${esc(nome)}</span>`;
-  return tipo === 'pdf'
-    ? `<button type="button" class="chat-arquivo" data-chat-pdf="${esc(url + '?ver=1')}" data-nome="${esc(nome)}" data-versao="${versao}" data-pid="${pid || ''}" title="Ver o PDF">${corpo}</button>`
-    : `<a class="chat-arquivo" href="${esc(url)}" download title="Baixar o Word">${corpo}</a>`;
-}
-
+// Cartão da peça: uma linha no fim da resposta, como os arquivos entregues no Claude e no ChatGPT. Pronta, o cartão
+// inteiro abre o PDF no visualizador do app e o botão ao lado baixa o Word.
 function htmlPecaChat(p) {
   const d = processoDaPeca(p) || {};
   const n = p.versao_esperada;
   const geral = CHAT.modo === 'geral' && p.processo_id;
-  const titulo = (p.modo === 'nova_versao' && n ? `Peça · v${n}` : 'Peça') + (geral && p.numero ? ` · ${p.numero}` : '');
-  const linha = (simbolo, texto, classe = '') => `<div class="cp-linha">${icone(simbolo)}${geral
-    ? `<a class="cp-processo" href="#processo/${Number(p.processo_id)}/peca"><strong>${esc(titulo)}</strong></a>` : `<strong>${esc(titulo)}</strong>`}${
-    texto ? `<span class="cp-resumo ${classe}">${texto}</span>` : ''}</div>`;
-  const resumo = esc(p.resumo || '');
-  if (p.estado === 'erro') return `<div class="chat-peca erro">${linha('file-document-edit-outline', esc(p.erro || 'A geração não começou.'), 'erro-texto')}</div>`;
-  if (geral && !processoDaPeca(p)) return `<div class="chat-peca">${linha('loading', 'Carregando…')}</div>`;
+  const pid = p.processo_id || d.id || '';
+  const nome = esc(p.resumo || (p.modo === 'nova_versao' ? 'Nova versão da peça' : 'Peça'));
+  const meta = [n ? `Peça v${n}` : 'Peça', geral && p.numero
+    ? `<a class="ce-link" href="#processo/${Number(p.processo_id)}/peca" title="Abrir o processo">${esc(p.numero)}</a>` : ''].filter(Boolean);
+  const cartao = (classe, tile, situacao, extra = {}) => `<div class="chat-entrega ${classe}">${tile}<div class="ce-texto">${
+    extra.titulo || `<strong class="ce-titulo">${nome}</strong>`}<small class="${classe === 'erro' ? 'erro-texto' : ''}">${
+    [...meta, situacao].filter(Boolean).join('<span class="ce-sep">·</span>')}</small></div>${extra.acoes || ''}</div>`;
+  const girando = `<span class="ce-icone">${icone('loading')}</span>`;
+  const marca = (simbolo, classe = '') => `<span class="ce-icone ${classe}">${icone(simbolo)}</span>`;
+  if (p.estado === 'erro') return cartao('erro', marca('close-circle-outline', 'erro'), esc(p.erro || 'A geração não começou.'));
+  if (geral && !processoDaPeca(p)) return cartao('', girando, 'Carregando…');
   const versao = (d.versoes || []).find(v => v.versao === n);
   if (versao) {
     const pdf = (versao.arquivos || []).find(a => a.tipo === 'peca_pdf');
     const docx = (versao.arquivos || []).find(a => a.tipo === 'peca_docx');
     if (pdf || docx) {
-      return `<div class="chat-peca pronta">${linha('file-document-edit-outline', resumo)}<div class="chat-arquivos">${
-        pdf ? arquivoPecaChat(pdf, 'pdf', n, p.processo_id || d.id) : ''}${docx ? arquivoPecaChat(docx, 'docx', n, p.processo_id || d.id) : ''}</div></div>`;
+      const nomeArq = (a, padrao) => esc(a.nome || padrao);
+      const titulo = pdf
+        ? `<button type="button" class="ce-titulo" data-chat-pdf="${esc(urlArquivo(pdf) + '?ver=1')}" data-nome="${nomeArq(pdf, 'Peça.pdf')}"
+            data-versao="${n}" data-pid="${pid}" title="Abrir o PDF">${nome}</button>`
+        : `<a class="ce-titulo" href="${esc(urlArquivo(docx))}" download title="Baixar o Word">${nome}</a>`;
+      const atual = Number(n) === d.versao;
+      const sistema = ehEproc(d.sistema) ? 'eproc' : 'Projudi';
+      const protocolar = atual && podeProtocolar(d) ? `<button type="button" class="ce-acao primaria" data-chat-protocolar="${Number(pid)}"
+          title="Protocolar no ${sistema}">${icone('file-sign')}<span>Protocolar</span></button>` : '';
+      const acoes = `${pdf && docx ? `<a class="ce-acao" href="${esc(urlArquivo(docx))}" download="${nomeArq(docx, 'Peça.docx')}"
+          title="Baixar o Word (.docx)">${icone('download-outline')}<span>Word</span></a>` : ''}${protocolar}`;
+      const situacao = atual && d.protocolo ? `Protocolada no ${sistema}` : (pdf ? 'Pronta' : 'Pronta · Word');
+      return cartao('pronta', `<span class="ce-icone ${pdf ? 'pdf' : 'docx'}">${pdf ? 'PDF' : 'DOCX'}</span>`,
+        situacao, { titulo, acoes: acoes ? `<div class="ce-botoes">${acoes}</div>` : '' });
     }
     const motivo = n === d.versao ? (d.resultado?.motivo_sem_peca || '') : '';
-    return `<div class="chat-peca">${linha('file-document-edit-outline', `Sem peça a protocolar${motivo ? `: ${esc(motivo)}` : ''}`)}</div>`;
+    return cartao('', marca('file-document-edit-outline'), `Sem peça a protocolar${motivo ? `: ${esc(motivo)}` : ''}`);
   }
-  if (ANDAMENTO.has(d.status)) return `<div class="chat-peca">${linha('loading', esc(limparProgresso(d.mensagem) || 'Gerando a peça…'))}</div>`;
-  if (d.status === 'erro') return `<div class="chat-peca erro">${linha('file-document-edit-outline', `A geração falhou: ${esc(d.mensagem || 'tente de novo.')}`, 'erro-texto')}</div>`;
-  if (d.status === 'cancelado') return `<div class="chat-peca">${linha('file-document-edit-outline', 'A geração foi cancelada.')}</div>`;
-  return `<div class="chat-peca">${linha('loading', 'Gerando a peça…')}</div>`;
+  if (ANDAMENTO.has(d.status)) return cartao('gerando', girando, esc(limparProgresso(d.mensagem) || 'Gerando a peça…'));
+  if (d.status === 'erro') return cartao('erro', marca('close-circle-outline', 'erro'), `A geração falhou: ${esc(d.mensagem || 'tente de novo.')}`);
+  if (d.status === 'cancelado') return cartao('', marca('file-document-edit-outline'), 'A geração foi cancelada.');
+  return cartao('gerando', girando, 'Gerando a peça…');
+}
+
+// ------------------------------------------------------------------ ensinar ao Viajud (regra para o Aprendizado)
+// A IA propõe a regra quando o usuário pede para lembrar uma preferência; ela só entra no Aprendizado (e passa a valer
+// para as próximas peças) com o clique em Salvar, como a memória com confirmação do Harvey e do ChatGPT.
+function htmlRegraChat(p, viva) {
+  const estado = p.estado || 'proposta';
+  const situacao = estado === 'salva' ? 'Salva no <a class="ce-link" href="#aprendizado">Aprendizado</a>: vale para as próximas peças'
+    : estado === 'descartada' ? 'Regra descartada' : `Regra para as próximas peças<span class="ce-sep">·</span>${esc(p.escopo || 'Geral')}`;
+  const botao = (acao, rotulo, classe = '') => `<button type="button" class="ce-acao${classe}" data-regra="${esc(p.id)}"
+      data-acao="${acao}" ${viva ? 'disabled' : ''}>${rotulo}</button>`;
+  return `<div class="chat-entrega regra ${esc(estado)}">
+      <span class="ce-icone regra">${icone(estado === 'salva' ? 'clipboard-check-outline' : 'bookmark-plus-outline')}</span>
+      <div class="ce-texto"><span class="ce-regra">${esc(p.texto)}</span><small>${situacao}</small></div>
+      ${estado === 'proposta' ? `<div class="ce-botoes">${botao('salvar', 'Salvar', ' primaria')}${botao('descartar', 'Descartar')}</div>` : ''}</div>`;
+}
+
+async function regraChat(botao, id, acao) {
+  if (!CHAT.atual) return;
+  botao.closest('.ce-botoes')?.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  try {
+    const parte = await POST(`/api/chat/conversas/${CHAT.atual.id}/regras/${encodeURIComponent(id)}/${acao}`);
+    for (const m of CHAT.atual.mensagens || []) {
+      const i = m.partes.findIndex(p => p.tipo === 'regra' && p.id === id);
+      if (i >= 0) m.partes[i] = parte;
+    }
+    const r = roladorChat();
+    const pos = r?.scrollTop;
+    renderMensagensChat();
+    if (r) r.scrollTop = pos;
+    if (acao === 'salvar') aviso('Regra salva no Aprendizado.', 'ok');
+  } catch (e) {
+    falha(e);
+    if (CHAT.atual) abrirConversaChat(CHAT.atual.id);
+  }
+}
+
+// Protocolo direto do cartão da peça: a mesma conferência do botão do cabeçalho do processo.
+async function protocolarChat(pid) {
+  const d = CHAT.modo === 'geral' ? CHAT.processos[pid] : CHAT.processo;
+  if (!d || !podeProtocolar(d)) return aviso('Esta peça não pode ser protocolada agora. Confira o processo.', 'erro');
+  await abrirProtocoloLote([d.id], d.sistema);
+  if (CHAT.modo === 'geral') acompanharPecasChat(true); else carregarProcesso(true);
 }
 
 // O PDF da peça abre sempre no visualizador do app, numa janela sobre a conversa.
@@ -964,7 +1117,7 @@ function atualizarProposta(prop) {
 }
 
 function atualizarPropostasChat() {
-  if (!chatVisivel() || !$('#chat-mensagens :is(.chat-proposta, .chat-peca)')) return;
+  if (!chatVisivel() || !$('#chat-mensagens :is(.chat-proposta, .chat-entrega)')) return;
   // Não redesenha enquanto a pessoa edita a orientação de uma proposta.
   if (document.activeElement?.closest?.('.chat-proposta:not(.enviada)')) return;
   const r = roladorChat();

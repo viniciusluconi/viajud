@@ -19,7 +19,7 @@ from starlette.datastructures import UploadFile
 
 from . import VERSAO, agenda, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
 from . import indices
-from . import eproc, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, sistemas
+from . import eproc, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
 from .config import DIAGNOSTICO, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc, origens_da_mesa
 
 class RespostaJSON(JSONResponse):
@@ -33,6 +33,7 @@ PADROES = {
     "provedor_ia": "claude", "codex_modelo": "", "openai_modelo": openai_ia.MODELO_API,
     "claude_esforco": "", "codex_esforco": "", "openai_esforco": "",     # "" = nível padrão do modelo
     "claude_modo": "assinatura", "claude_modelo": "opus", "pesquisa_web": "0", "claude_timeout_min": "25",
+    "claude_roteamento": "1",            # escolha automática do modelo por tarefa (roteador.py); "0" usa o modelo fixo
     "max_docs": "20", "max_chars_documento": "40000", "tentativas_gerador": "2", "analises_simultaneas": "2",
     "coleta_modo": "exportacao", "max_chars_pacote": "200000", "ocr_ativo": "1", "ocr_max_paginas": "300",
     "projudi_sociedade": "1", "indice_padrao": "ipca15", "metodo_correcao": "pro_rata",
@@ -168,7 +169,8 @@ def trocar_senha(request: Request, dados: dict, u=Depends(usuario)):
 
 # ---------------------------------------------------------------------- perfil
 def _perfil(uid):
-    r = db.um("SELECT id, nome, login, admin, criado_em, ultimo_acesso FROM usuarios WHERE id=?", (uid,))
+    r = db.um("SELECT id, nome, login, admin, criado_em, ultimo_acesso, chat_respostas FROM usuarios WHERE id=?",
+              (uid,))
     return {**r, "admin": bool(r["admin"]), "sessoes": auth.sessoes_abertas(uid)}
 
 
@@ -184,6 +186,10 @@ def alterar_perfil(dados: dict, u=Depends(usuario)):
         valores["nome"] = auth.validar_nome(dados["nome"])
     if "login" in dados and str(dados["login"] or "").strip() != u["login"]:
         valores["login"] = auth.validar_login(dados["login"], ignorar_id=u["id"])
+    if "chat_respostas" in dados:            # tamanho das respostas do chat (Concisa, Equilibrada ou Detalhada)
+        if not isinstance(dados["chat_respostas"], str) or dados["chat_respostas"] not in chat.TAMANHOS:
+            raise HTTPException(400, "Tamanho de resposta inválido.")
+        valores["chat_respostas"] = dados["chat_respostas"]
     if valores:
         db.executar(f"UPDATE usuarios SET {', '.join(k + '=?' for k in valores)} WHERE id=?", (*valores.values(), u["id"]))
     return _perfil(u["id"])
@@ -556,6 +562,12 @@ def chat_renomear(cid: int, titulo: str = Body(embed=True), u=Depends(usuario)):
     return _chat(chat.renomear, cid, u, titulo)
 
 
+@app.post("/api/chat/conversas/{cid}/regras/{regra_id}/{acao}")
+def chat_regra(cid: int, regra_id: str, acao: str, u=Depends(usuario)):
+    """Salva no Aprendizado (ou descarta) a regra que a IA propôs na conversa."""
+    return _chat(chat.regra, cid, regra_id, u, acao)
+
+
 @app.get("/api/chat/mencoes")
 def chat_mencoes(q: str = "", u=Depends(usuario)):
     return {"itens": busca.mencoes(q[:100])}
@@ -914,6 +926,12 @@ async def modelos_ia_disponiveis(provedor: Literal["claude", "codex", "openai"],
     if atualizar:
         modelos_ia.limpar_cache()
     return await modelos_ia.listar(provedor)
+
+
+@app.get("/api/ia/uso")
+def uso_ia(dias: int = 30, u=Depends(admin)):
+    """Chamadas e custo do Claude por tarefa e nível, para conferir a economia da escolha automática."""
+    return roteador.resumo_uso(max(1, min(dias, 365)))
 
 
 @app.get("/api/ia/codex")

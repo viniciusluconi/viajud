@@ -11,6 +11,8 @@ Claude Code faz. As palavras na mensagem escolhem o roteiro:
   LER          chama ler_documento do processo citado (ou da conversa) com a referência "mov. 30.1"
   TRIBUNAL     chama consultar_tribunal do processo citado (ou da conversa) e responde com o resultado ou o erro
   PECA_GERAL   chama gerar_peca para o processo citado com @ (chat geral)
+  ENSINAR      chama propor_regra (regra para o Aprendizado, salva só com o clique do usuário)
+  SUGERIR      termina a resposta com o bloco <sugestoes> de próximos passos
 --resume sessao-perdida simula a sessão que o Claude Code não encontra mais.
 Cada chamada é registrada (argumentos e mensagem) no arquivo de VIAJUD_TESTE_CHAT_LOG.
 """
@@ -28,9 +30,11 @@ def _saida(obj):
 
 
 PROCESSO_CONVERSA = {"ver_processo", "ver_analise", "ver_peca", "listar_documentos", "ler_documento", "calcular",
-                     "gerar_peca", "buscar", "listar_intimacoes", "consultar_tribunal", "baixar_autos"}
+                     "gerar_peca", "buscar", "listar_intimacoes", "consultar_tribunal", "baixar_autos",
+                     "propor_regra"}
 CHAT_GERAL = {"resumo_do_dia", "abrir_processo", "listar_intimacoes", "buscar", "ver_analise", "ver_peca",
-              "listar_documentos", "ler_documento", "calcular", "consultar_tribunal", "baixar_autos", "gerar_peca"}
+              "listar_documentos", "ler_documento", "calcular", "consultar_tribunal", "baixar_autos", "gerar_peca",
+              "propor_regra"}
 
 
 class Mcp:
@@ -147,8 +151,16 @@ def main(args):
         r = _ferramenta(mcp, "gerar_peca", {**alvo, "orientacao": "Pedir a penhora on-line pelo SISBAJUD.",
                                             "resumo": "Pedido de penhora on-line"}, erro_ok=True)
         partes.append("A peça está sendo gerada." if "Pedido de geração enviado" in r else r)
+    if "ENSINAR" in pedido:
+        partes.append("Vou propor a regra.")
+        r = _ferramenta(mcp, "propor_regra", {"regra": "Nos cumprimentos de sentença, pedir sempre a atualização pelo "
+                                              "IPCA-E até a citação.", "escopo": "Cumprimento de sentença e execução"})
+        assert "Regra proposta" in r, r
     mcp.fechar()
     texto = " ".join(partes) or "Resposta de teste do chat."
+    if "SUGERIR" in pedido:            # próximos passos no fim da resposta, como pedem as instruções do chat
+        texto += ("\n\n<sugestoes>\n- Baixar os autos do @0005555-11.2025.8.16.0001 e analisar junto\n"
+                  "- Gerar a peça\n</sugestoes>")
     _texto(texto)
     _saida({"type": "result", "subtype": "success", "is_error": False, "result": texto, "session_id": sessao,
             "total_cost_usd": 0.0})

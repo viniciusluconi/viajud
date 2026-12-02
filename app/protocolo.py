@@ -65,7 +65,7 @@ def _localizar_lidas(nav, processo):
 
 
 def _sugestao_ia(resultado, tipos):
-    from . import analise, openai_ia
+    from . import analise, openai_ia, roteador
     peca = resultado.get("peca")
     if not isinstance(peca, str) or not peca.strip():
         return ""
@@ -86,7 +86,8 @@ def _sugestao_ia(resultado, tipos):
         else:
             with TemporaryDirectory(prefix="fl-tipo-movimento-") as tmp:
                 dados = analise.rodar_claude(regras+"\n\n"+pedido, Path(tmp), secrets.token_hex(12), timeout_min=1,
-                                            esquema=esquema, sem_ferramentas=True)
+                                            esquema=esquema, sem_ferramentas=True,
+                                            escolha=roteador.para_tarefa("classificacao"))
             resposta = dados.get("structured_output") or analise.ler_json(dados.get("result") or "")
         codigo = resposta.get("codigo") if isinstance(resposta, dict) else None
         return codigo if isinstance(codigo, str) and codigo in tipos else ""

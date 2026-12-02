@@ -33,23 +33,4 @@ struct RaizView: View {
     }
 }
 
-struct PrincipalView: View {
-    var body: some View {
-        TabView {
-            NavigationStack {
-                ChatView()
-            }
-            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-
-            NavigationStack {
-                FilaView()
-            }
-            .tabItem { Label("Intimações", systemImage: "tray.full") }
-
-            NavigationStack {
-                PerfilView()
-            }
-            .tabItem { Label("Perfil", systemImage: "person.crop.circle") }
-        }
-    }
-}
+// PrincipalView (o chat com o painel lateral) fica em Telas/PainelLateral.swift.

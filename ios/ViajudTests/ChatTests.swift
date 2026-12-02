@@ -59,6 +59,53 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(blocos.map(\.tipo), [.texto("Olá, mundo"), .atividades(["a"]), .texto("fim")])
     }
 
+    func testPecaDepoisDoRelatorio() {
+        var peca = ParteChat(tipo: "peca")
+        peca.resumo = "Contestação"
+        let partes = [ParteChat(tipo: "atividade", texto: "Leu a análise"), peca, ParteChat(tipo: "texto", texto: "Relatório"),
+                      ParteChat(tipo: "aviso", texto: "Resposta interrompida.")]
+        let blocos = BlocoChat.agrupar(partes)
+        XCTAssertEqual(blocos.count, 4)
+        XCTAssertEqual(blocos[0].tipo, .atividades(["Leu a análise"]))
+        XCTAssertEqual(blocos[1].tipo, .texto("Relatório"), "o relatório vem antes da peça, mesmo escrito depois dela")
+        XCTAssertEqual(blocos[2].tipo, .peca(peca))
+        XCTAssertEqual(blocos[3].tipo, .aviso("Resposta interrompida."))
+    }
+
+    func testRegraPropostaVemDepoisDoTexto() throws {
+        let partes = try decodificar([ParteChat].self, #"""
+        [{"tipo": "regra", "id": "r1", "texto": "Pedir sempre a gratuidade.", "estado": "proposta", "escopo": "Geral"},
+         {"tipo": "texto", "texto": "Certo."}]
+        """#)
+        let blocos = BlocoChat.agrupar(partes)
+        XCTAssertEqual(blocos.count, 2)
+        XCTAssertEqual(blocos[0].tipo, .texto("Certo."))
+        guard case let .regra(r) = blocos[1].tipo else { return XCTFail("esperava a regra") }
+        XCTAssertEqual(r.escopo, "Geral")
+        XCTAssertEqual(r.estado, "proposta")
+    }
+
+    func testSugestoesSaemDoTextoEViramItens() throws {
+        let partes = try decodificar([ParteChat].self, #"""
+        [{"tipo": "texto", "texto": "Feito."}, {"tipo": "sugestoes", "itens": ["Gerar a peça", "Baixar os autos"]}]
+        """#)
+        XCTAssertEqual(partes[1].itens, ["Gerar a peça", "Baixar os autos"])
+        XCTAssertEqual(BlocoChat.agrupar(partes).map(\.tipo), [.texto("Feito.")], "as sugestões não viram bloco de texto")
+        XCTAssertEqual(TextoChat.semSugestoes("Resposta.\n\n<sugestoes>\n- A\n</sugestoes>"), "Resposta.")
+        XCTAssertEqual(TextoChat.semSugestoes("Resposta chegando <sug"), "Resposta chegando", "pedaço da marca no fluxo")
+        XCTAssertEqual(TextoChat.semSugestoes("Use x < 3"), "Use x < 3")
+    }
+
+    func testTabelaViraLista() {
+        let linhas = ["Prazos:", "", "| Processo | Prazo |", "|---|:---:|", "| [0001](#processo/1) | 04/12 |", "| 0002 | 05/12 |",
+                      "Fim"]
+        XCTAssertEqual(TextoChat.tabelasEmLista(linhas),
+                       ["Prazos:", "", "- [0001](#processo/1) · 04/12", "- 0002 · 05/12", "Fim"])
+        XCTAssertEqual(TextoChat.tabelasEmLista(["| só uma linha |"]), ["- só uma linha"])
+        let texto = String(TextoChat.markdown("| A | B |\n|---|---|\n| **x** | y |").characters)
+        XCTAssertEqual(texto, "•  x · y")
+    }
+
     func testMencoesComIdNumeroOuTexto() throws {
         let r = try decodificar(RespostaMencoes.self, #"""
         {"itens": [{"tipo": "processo", "id": 1, "rotulo": "0001234-56.2024.8.16.0021", "detalhe": "A × B · Projudi", "sistema": "projudi"},

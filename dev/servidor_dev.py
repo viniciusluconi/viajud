@@ -2,6 +2,7 @@
 
 Sobe o servidor real (app.main) com dados de demonstração (os mesmos do CI do iOS: ios/ci/servidor_demo.py) e o
 `claude` falso dos testes no chat, sem tribunais e sem IA real. Não toca no banco nem nos arquivos do escritório.
+O chat já abre com conversas de exemplo (dev/conversas_exemplo.py), com respostas no tamanho das da IA real.
 
 Recarga ao vivo:
 - CSS (web/*.css): o estilo é trocado na página aberta, sem recarregar (a tela, a conversa e os campos ficam como estão).
@@ -37,6 +38,9 @@ aprendizado.montar_claude_md = lambda *a, **k: None
 
 servidor_demo.semear()
 db.cfg_gravar("lista_auto_min", "0")              # sem leitura automática das listas dos tribunais
+sys.path.insert(0, str(RAIZ / "dev"))
+import conversas_exemplo  # noqa: E402
+conversas_exemplo.semear()                        # conversas com respostas no tamanho das da IA real
 
 from fastapi import Request  # noqa: E402
 from fastapi.responses import HTMLResponse, Response, StreamingResponse  # noqa: E402

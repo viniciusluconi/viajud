@@ -112,11 +112,12 @@ def usuario_da_requisicao(request: Request):
     token = request.cookies.get(COOKIE)
     if not token:
         return None
-    r = db.um("""SELECT u.id, u.nome, u.login, u.admin, s.expira_em FROM sessoes s
+    r = db.um("""SELECT u.id, u.nome, u.login, u.admin, u.chat_respostas, s.expira_em FROM sessoes s
                  JOIN usuarios u ON u.id = s.usuario_id WHERE s.token=? AND u.ativo=1""", (token,))
     if not r or r["expira_em"] < db.agora():
         return None
-    return {"id": r["id"], "nome": r["nome"], "login": r["login"], "admin": bool(r["admin"])}
+    return {"id": r["id"], "nome": r["nome"], "login": r["login"], "admin": bool(r["admin"]),
+            "chat_respostas": r["chat_respostas"] or "concisa"}
 
 
 def exigir_usuario(request: Request):

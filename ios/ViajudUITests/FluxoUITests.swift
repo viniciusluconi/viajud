@@ -46,11 +46,18 @@ final class FluxoUITests: XCTestCase {
         app.buttons["botaoEntrar"].tap()
     }
 
-    /// Depois do login o app abre na aba Chat; as intimações ficam na segunda aba.
+    /// Depois do login o app abre no Chat; as outras telas ficam no painel lateral, aberto pelo botão do menu.
+    private func abrirNoPainel(_ item: String) {
+        let menu = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["botaoConversas", "botaoPainel"])).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20), "o botão do menu não apareceu depois do login")
+        menu.tap()
+        let opcao = app.buttons[item]
+        XCTAssertTrue(opcao.waitForExistence(timeout: 5), "o painel lateral não abriu")
+        opcao.tap()
+    }
+
     private func abrirIntimacoes() {
-        let aba = app.tabBars.buttons["Intimações"]
-        XCTAssertTrue(aba.waitForExistence(timeout: 20), "as abas não apareceram depois do login")
-        aba.tap()
+        abrirNoPainel("painel-intimacoes")
     }
 
     func testEntrarVerIntimacoesEAbrirAPeca() throws {
@@ -134,7 +141,7 @@ final class FluxoUITests: XCTestCase {
         entrar()
         abrirIntimacoes()
         XCTAssertTrue(app.buttons["processo-\(numeroPronto)"].firstMatch.waitForExistence(timeout: 20))
-        app.tabBars.buttons["Perfil"].tap()
+        abrirNoPainel("painel-perfil")
         XCTAssertTrue(app.staticTexts["nomeUsuario"].waitForExistence(timeout: 10))
         foto("09-perfil")
         app.buttons["botaoSair"].tap()

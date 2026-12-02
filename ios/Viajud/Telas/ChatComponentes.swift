@@ -25,9 +25,10 @@ struct MensagemUsuarioView: View {
             }
             if !texto.isEmpty {
                 Text(texto)
+                    .font(.subheadline)
                     .textSelection(.enabled)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityIdentifier("mensagemUsuario")
             }
@@ -37,7 +38,8 @@ struct MensagemUsuarioView: View {
     }
 }
 
-/// Resposta da IA: texto corrido (Markdown simples), consultas agrupadas, cartão da peça, erros e avisos.
+/// Resposta da IA: texto corrido (Markdown simples), consultas agrupadas, o cartão da peça por último (depois do
+/// relatório), erros e avisos. Texto compacto (15 pt), como o da web.
 struct MensagemAssistenteView: View {
     let mensagem: MensagemChat
     let respondendo: Bool
@@ -45,14 +47,14 @@ struct MensagemAssistenteView: View {
 
     var body: some View {
         let blocos = BlocoChat.agrupar(mensagem.partes)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(blocos) { b in
                 bloco(b, ultimo: b.id == blocos.last?.id)
             }
             if respondendo && blocos.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Pensando…").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Pensando…").font(.footnote).foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("pensando")
             }
@@ -65,6 +67,7 @@ struct MensagemAssistenteView: View {
         switch b.tipo {
         case let .texto(t):
             Text(TextoChat.markdown(t))
+                .font(.subheadline)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case let .atividades(itens):
@@ -75,15 +78,17 @@ struct MensagemAssistenteView: View {
             EtiquetaParteView(parte: p, conversa: conversa)
         case let .erro(t):
             Label(t, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
+                .font(.footnote)
                 .foregroundStyle(.red)
         case let .aviso(t):
             Label(t, systemImage: "info.circle")
-                .font(.callout)
+                .font(.footnote)
                 .foregroundStyle(.orange)
+        case let .regra(p):
+            CartaoRegraView(parte: p, conversa: conversa)
         case let .proposta(resumo):
             Label("Proposta de peça: \(resumo)", systemImage: "doc.badge.ellipsis")
-                .font(.callout)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
@@ -161,6 +166,98 @@ struct GrupoAtividadesView: View {
     }
 }
 
+// MARK: - Próximos passos
+
+/// Próximos passos que a IA sugeriu no fim da última resposta: um toque põe o pedido na caixa de mensagem.
+struct SugestoesIAView: View {
+    let itens: [String]
+    let escolher: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(itens, id: \.self) { texto in
+                    Button {
+                        escolher(texto)
+                    } label: {
+                        Label(texto, systemImage: "arrow.turn.down.right")
+                            .font(.footnote)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(.secondarySystemFill), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .accessibilityIdentifier("sugestoesIA")
+    }
+}
+
+// MARK: - Regra
+
+/// Regra que a IA propôs para o Aprendizado: só vale para as próximas peças depois de salva aqui (ou na web).
+struct CartaoRegraView: View {
+    @Environment(AppModel.self) private var app
+    let parte: ParteChat
+    let conversa: Int?
+
+    @State private var estado: String?
+    @State private var erro: String?
+    @State private var enviando = false
+
+    var body: some View {
+        let atual = estado ?? parte.estado ?? "proposta"
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: atual == "salva" ? "checkmark.circle.fill" : "bookmark")
+                .foregroundStyle(atual == "descartada" ? Color.secondary : Color.accentColor)
+                .frame(width: 32, height: 32)
+                .background(Color.accentColor.opacity(atual == "descartada" ? 0.05 : 0.12),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(parte.texto ?? "").font(.footnote.weight(.medium))
+                Text(atual == "salva" ? "Salva no Aprendizado: vale para as próximas peças"
+                     : atual == "descartada" ? "Regra descartada" : "Regra para as próximas peças · \(parte.escopo ?? "Geral")")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if atual == "proposta", conversa != nil {
+                    HStack(spacing: 8) {
+                        Button("Salvar") { Task { await agir("salvar") } }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("salvarRegraChat")
+                        Button("Descartar") { Task { await agir("descartar") } }
+                            .buttonStyle(.bordered)
+                    }
+                    .controlSize(.small)
+                    .disabled(enviando)
+                    .padding(.top, 2)
+                }
+                if let erro {
+                    Text(erro).font(.caption).foregroundStyle(.red)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func agir(_ acao: String) async {
+        guard let api = app.api, let conversa, let id = parte.id else { return }
+        enviando = true
+        defer { enviando = false }
+        do {
+            let r = try await api.regraChat(conversa: conversa, regra: id, acao: acao)
+            estado = r.estado
+            erro = nil
+        } catch {
+            erro = error.localizedDescription
+        }
+    }
+}
+
 // MARK: - Peça
 
 /// Peça pedida pelo chat: acompanha a geração no processo (a cada 4 s) e mostra o PDF e o Word quando a versão
@@ -180,9 +277,10 @@ struct CartaoPecaView: View {
         case erro(String)
     }
 
-    private var titulo: String {
-        if parte.modo == "nova_versao", let n = parte.versaoEsperada { return "Peça · versão \(n)" }
-        return "Peça"
+    /// Nome da peça no cartão: a frase que a IA escreveu sobre ela.
+    private var nome: String {
+        if let resumo = parte.resumo, !resumo.isEmpty { return resumo }
+        return parte.modo == "nova_versao" ? "Nova versão da peça" : "Peça"
     }
 
     private var estado: Estado {
@@ -218,58 +316,82 @@ struct CartaoPecaView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "doc.text.fill").foregroundStyle(Color.accentColor)
-                Text(titulo).font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                icone
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nome).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    situacao
+                }
                 Spacer(minLength: 4)
-                if let numero = parte.numero ?? detalhe?.processo.numero, !numero.isEmpty {
-                    Text(numero)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                if let pid = parte.processoId {
+                    NavigationLink {
+                        ProcessoView(id: pid)
+                    } label: {
+                        Image(systemName: "arrow.up.right.square").foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Abrir o processo")
                 }
             }
-            if let resumo = parte.resumo, !resumo.isEmpty {
-                Text(resumo).font(.callout)
-            }
-            conteudo
-            if let pid = parte.processoId {
-                NavigationLink {
-                    ProcessoView(id: pid)
-                } label: {
-                    Label("Abrir o processo", systemImage: "arrow.up.right.square").font(.footnote)
-                }
-            }
+            arquivos
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: parte) { await acompanhar() }
     }
 
+    private func quadro<C: View>(_ fundo: Color, @ViewBuilder _ conteudo: () -> C) -> some View {
+        conteudo()
+            .frame(width: 32, height: 32)
+            .background(fundo, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
     @ViewBuilder
-    private var conteudo: some View {
+    private var icone: some View {
+        switch estado {
+        case .carregando, .gerando:
+            quadro(Color(.tertiarySystemFill)) { ProgressView().controlSize(.small) }
+        case let .arquivos(_, pdf, _):
+            quadro(pdf != nil ? Color.red : Color.blue) {
+                Text(pdf != nil ? "PDF" : "DOCX").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+            }
+        case .aviso:
+            quadro(Color(.tertiarySystemFill)) { Image(systemName: "doc.text").foregroundStyle(.secondary) }
+        case .erro:
+            quadro(Color.red.opacity(0.12)) { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+        }
+    }
+
+    @ViewBuilder
+    private var situacao: some View {
+        let numero = parte.numero ?? detalhe?.processo.numero ?? ""
+        let versao = parte.versaoEsperada.map { "Peça v\($0)" } ?? "Peça"
         switch estado {
         case .carregando:
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text(erroCarga ?? "Consultando o processo…")
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            Text(erroCarga ?? "Consultando o processo…").font(.caption).foregroundStyle(.secondary).lineLimit(2)
         case let .gerando(mensagem):
-            HStack(alignment: .top, spacing: 8) {
-                ProgressView().controlSize(.small)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Gerando a peça…").font(.footnote.weight(.medium))
-                    if !mensagem.isEmpty {
-                        Text(mensagem).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .accessibilityIdentifier("pecaGerando")
+            Text(mensagem.isEmpty ? "Gerando a peça…" : "Gerando a peça · \(mensagem)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .accessibilityIdentifier("pecaGerando")
+        case .arquivos:
+            Text(([versao, numero].filter { !$0.isEmpty } + ["pronta"]).joined(separator: " · "))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        case let .aviso(texto):
+            Text(texto).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+        case let .erro(texto):
+            Text(texto).font(.caption).foregroundStyle(.red).lineLimit(4)
+        }
+    }
+
+    @ViewBuilder
+    private var arquivos: some View {
+        switch estado {
         case let .arquivos(versao, pdf, docx):
             if let api = app.api {
                 HStack(spacing: 8) {
@@ -293,21 +415,18 @@ struct CartaoPecaView: View {
                         .accessibilityIdentifier("abrirWordChat")
                     }
                 }
+                .padding(.leading, 42)
             }
-        case let .aviso(texto):
-            Text(texto).font(.footnote).foregroundStyle(.secondary)
-        case let .erro(texto):
-            Label(texto, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(.red)
+        default:
+            EmptyView()
         }
     }
 
     private func botaoArquivo(_ tipo: String, icone: String) -> some View {
         Label(tipo, systemImage: icone)
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
             .foregroundStyle(Color.accentColor)
             .background(Color.accentColor.opacity(0.12), in: Capsule())
     }

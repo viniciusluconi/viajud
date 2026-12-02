@@ -10,9 +10,10 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
-from . import aprendizado, cripto, db, exportacao, horario, ocr, openai_ia
+from . import aprendizado, cripto, db, exportacao, horario, ocr, openai_ia, roteador
 from .config import MOTOR, NOME_SISTEMA, TRABALHO, eh_eproc
 
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
@@ -433,8 +434,22 @@ def ler_json(texto):
     return None
 
 
-def rodar_claude(prompt, pasta: Path, chave_job, sessao=None, schema=True, timeout_min=None, esquema=None, sem_ferramentas=False):
-    """`esquema`: o JSON Schema da resposta (padrão: o da análise da intimação)."""
+def erro_conta_claude(detalhe):
+    """Mensagem para falhas da conta do Claude (créditos da API esgotados ou login), ou None se a falha é outra."""
+    detalhe = (detalhe or "").strip()
+    if re.search(r"credit balance|insufficient.{0,12}(credit|fund)|billing", detalhe, re.I):
+        return ("A conta da API da Anthropic usada pelo Viajud está sem créditos. Recarregue os créditos no console "
+                "da Anthropic (Billing) ou use o token da assinatura em Configurações. Detalhe: " + detalhe[-300:])
+    if re.search(r"log ?in|auth|token|401", detalhe, re.I):
+        return ("O Claude Code não está autenticado no servidor. Cole o token da assinatura (claude setup-token) ou a "
+                "chave da API em Configurações. Detalhe: " + detalhe[-300:])
+    return None
+
+
+def rodar_claude(prompt, pasta: Path, chave_job, sessao=None, schema=True, timeout_min=None, esquema=None,
+                 sem_ferramentas=False, escolha=None):
+    """`esquema`: o JSON Schema da resposta (padrão: o da análise da intimação). `escolha`: o modelo e o nível de
+    raciocínio escolhidos pelo roteador (roteador.py); sem ela, valem os fixos de Configurações."""
     exe = achar_claude()
     if not exe:
         raise ErroAnalise("Claude Code não encontrado no servidor (veja o LEIA-ME: instalar.sh instala o Claude Code).")
@@ -443,12 +458,9 @@ def rodar_claude(prompt, pasta: Path, chave_job, sessao=None, schema=True, timeo
             "--add-dir", str(pasta)]
     if sem_ferramentas:
         args += ["--tools", ""]
-    modelo = (db.cfg_ler("claude_modelo", "opus") or "").strip()
-    if modelo:
-        args += ["--model", modelo]
-    esforco = (db.cfg_ler("claude_esforco", "") or "").strip()
-    if esforco:                               # "" = nível padrão do modelo
-        args += ["--effort", esforco]
+    escolha = escolha or roteador._fixo("peca")
+    args += escolha.args()                    # sem --effort: nível padrão do modelo
+    inicio = time.monotonic()
     usar_schema = schema and db.cfg_ler("usar_json_schema", "1") == "1"
     if usar_schema:
         args += ["--json-schema", json.dumps(esquema or SCHEMA, separators=(",", ":"), ensure_ascii=True)]
@@ -473,16 +485,20 @@ def rodar_claude(prompt, pasta: Path, chave_job, sessao=None, schema=True, timeo
         raise Cancelado()
     if proc.returncode != 0 and usar_schema and "json-schema" in (err or "").lower():
         db.cfg_gravar("usar_json_schema", "0")   # versão antiga do Claude Code
-        return rodar_claude(prompt, pasta, chave_job, sessao, schema=False, timeout_min=timeout_min, esquema=esquema, sem_ferramentas=sem_ferramentas)
+        return rodar_claude(prompt, pasta, chave_job, sessao, schema=False, timeout_min=timeout_min, esquema=esquema,
+                            sem_ferramentas=sem_ferramentas, escolha=escolha)
     dados = ler_json(out)
+    roteador.registrar(escolha, dados, inicio, ok=isinstance(dados, dict) and not dados.get("is_error"),
+                       ref=chave_job)
     if not isinstance(dados, dict):
         detalhe = (err or out or "").strip()[-700:]
-        if re.search(r"log ?in|auth|token|401|credit|billing", detalhe, re.I):
-            raise ErroAnalise("O Claude Code não está autenticado no servidor. Cole o token da assinatura "
-                              "(claude setup-token) ou a chave da API em Configurações. Detalhe: " + detalhe[-300:])
+        conta = erro_conta_claude(detalhe)
+        if conta:
+            raise ErroAnalise(conta)
         raise ErroAnalise(f"Saída inesperada do Claude Code: {detalhe or 'vazia'}")
     if dados.get("is_error"):
-        raise ErroAnalise(f"Claude Code: {str(dados.get('result') or dados.get('subtype') or 'erro')[:700]}")
+        detalhe = str(dados.get("result") or dados.get("subtype") or "erro")[:700]
+        raise ErroAnalise(erro_conta_claude(detalhe) or f"Claude Code: {detalhe}")
     return dados
 
 
@@ -560,12 +576,26 @@ def analisar(prompt, pasta, chave_job, sessao=None, *, provedor="claude", modelo
     if modelo_peca and (not sessao or not correcao):
         entrada.extend([f"## Modelo do escritório · {modelo_peca.name}", modelo_peca.read_text(encoding="utf-8")])
     entrada.append(prompt)
-    dados = rodar_claude("\n\n".join(entrada), pasta, chave_job, sessao=sessao)
-    res = dados.get("structured_output")
-    if not isinstance(res, dict):
-        res = ler_json(dados.get("result") or "")
-    if not isinstance(res, dict):
-        raise ErroAnalise("O Claude não devolveu o JSON esperado. Resposta: " + str(dados.get("result") or "")[:400])
+    # O roteador escolhe o modelo pela complexidade da providência; uma resposta fora do formato sobe um nível.
+    escolha = roteador.para_peca(pasta, modelo_peca=modelo_peca, correcao=bool(correcao))
+    while True:
+        try:
+            dados = rodar_claude("\n\n".join(entrada), pasta, chave_job, sessao=sessao, escolha=escolha)
+            res = dados.get("structured_output")
+            if not isinstance(res, dict):
+                res = ler_json(dados.get("result") or "")
+            if not isinstance(res, dict):
+                raise ErroAnalise("O Claude não devolveu o JSON esperado. Resposta: "
+                                  + str(dados.get("result") or "")[:400])
+            break
+        except ErroAnalise as e:
+            # Sobe um nível quando a resposta veio fora do formato ou o modelo falhou; conta sem crédito e tempo
+            # esgotado não melhoram com outro modelo.
+            texto = str(e)
+            acima = None if erro_conta_claude(texto) or "tempo limite" in texto else roteador.subir(escolha)
+            if not acima or chave_job in _CANCELADOS:
+                raise
+            escolha = acima
     custo = dados.get("total_cost_usd") or dados.get("cost_usd")
     if custo:
         res["_custo_usd"] = custo
@@ -589,7 +619,8 @@ def testar_claude():
     if not exe:
         return {"ok": False, "erro": "Claude Code não encontrado no servidor."}
     try:
-        p = subprocess.run([*programa(exe), "-p", "Responda apenas: OK", "--output-format", "json", "--max-turns", "1"],
+        p = subprocess.run([*programa(exe), "-p", "Responda apenas: OK", "--output-format", "json", "--max-turns", "1",
+                            *roteador.para_tarefa("teste").args()],
                            capture_output=True, text=True, timeout=180, env=ambiente(), cwd=str(TRABALHO))
         dados = ler_json(p.stdout)
         if isinstance(dados, dict) and not dados.get("is_error"):

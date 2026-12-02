@@ -20,7 +20,7 @@ from pathlib import Path
 _SAIDA = sys.stdout
 sys.stdout = sys.stderr            # nada além do protocolo pode sair no stdout
 
-from app import analise, busca, calculo, db  # noqa: E402
+from app import analise, aprendizado, busca, calculo, db  # noqa: E402
 
 VERSAO_PROTOCOLO = "2025-06-18"
 PROCESSO = int(os.environ.get("VIAJUD_CHAT_PROCESSO") or 0)
@@ -114,6 +114,17 @@ FERRAMENTAS = [
          "anexos": {"type": "array", "items": {"type": "string"},
                     "description": "Nomes dos arquivos enviados na conversa que devem ir para a peça."}},
          ["orientacao"])},
+    {"name": "propor_regra",
+     "description": "Propõe uma regra para o Aprendizado do Viajud (as regras valem para todas as próximas peças e "
+                    "respostas do escritório). Use só quando o usuário pedir para lembrar uma preferência ou passar a "
+                    "fazer algo sempre (\"a partir de agora\", \"sempre que\", \"nunca mais\", \"lembre que\"). O "
+                    "usuário salva ou descarta no cartão da conversa: nada vale antes do clique.",
+     "inputSchema": {"type": "object", "properties": {
+         "regra": {"type": "string", "description": "Texto completo da regra: geral, objetivo, em uma ou duas frases, "
+                   "sem dados do caso concreto."},
+         "escopo": {"type": "string", "description": "Onde a regra vale: " + ", ".join(aprendizado.ESCOPOS)
+                    + " ou outro escopo já usado no Aprendizado."}},
+         "required": ["regra"]}},
 ]
 
 
@@ -300,16 +311,25 @@ def gerar_peca(entrada):
         raise ValueError("Informe a orientação da peça.")
     if GERAL and not str((entrada or {}).get("processo") or "").strip():
         raise ValueError("Informe o processo da peça (o processo citado com @).")
-    return ("Pedido de geração enviado ao Viajud. O cartão da peça na conversa mostra o andamento e entrega o PDF e o "
-            "DOCX quando ficar pronta (ou o motivo, se a geração não puder começar). Não redija a peça na conversa: "
-            "diga em uma ou duas frases o que ela vai pedir.")
+    return ("Pedido de geração enviado ao Viajud. O cartão da peça aparece no fim da sua resposta, mostra o andamento e "
+            "entrega o PDF e o DOCX quando ficar pronta (ou o motivo, se a geração não puder começar). Não redija a peça "
+            "na conversa. Se ainda não escreveu o relatório curto da peça, escreva agora (até 5 tópicos curtos); se já "
+            "escreveu, encerre a resposta sem repetir nada.")
+
+
+def propor_regra(entrada):
+    """A proposta é mostrada pelo servidor do Viajud ao ler esta chamada (chat.py); aqui só a confirmação para a IA."""
+    if len(" ".join(str((entrada or {}).get("regra") or "").split())) < 5:
+        raise ValueError("Escreva o texto completo da regra.")
+    return ("Regra proposta no cartão da conversa: o usuário salva no Aprendizado ou descarta. Não repita a regra no "
+            "texto; diga em uma frase que ela passa a valer para as próximas peças depois de salva.")
 
 
 FUNCOES = {"ver_processo": ver_processo, "abrir_processo": ver_processo, "ver_analise": ver_analise,
            "ver_peca": ver_peca, "listar_documentos": listar_documentos, "ler_documento": ler_documento,
            "calcular": calcular, "gerar_peca": gerar_peca, "resumo_do_dia": resumo_do_dia,
            "listar_intimacoes": listar_intimacoes, "buscar": buscar, "consultar_tribunal": consultar_tribunal,
-           "baixar_autos": baixar_autos}
+           "baixar_autos": baixar_autos, "propor_regra": propor_regra}
 _OFERECIDAS = {f["name"] for f in FERRAMENTAS}
 
 

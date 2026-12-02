@@ -342,32 +342,27 @@ final class ConversaModelo {
     }
 }
 
-// MARK: - Aba Chat
+// MARK: - Chat
 
-/// Aba Chat: a conversa aberta (uma nova, ao entrar) e a lista de conversas numa folha, como no app do Claude.
+/// Chat: a conversa aberta (uma nova, ao entrar). As conversas, as outras telas e a nova conversa ficam no painel
+/// lateral (PainelLateral.swift), como no app do Claude.
 struct ChatView: View {
     @Environment(AppModel.self) private var app
-    @State private var conversa = ConversaModelo()
-    @State private var lista = ChatListaModelo()
-    @State private var mostrandoLista = false
+    @Environment(Navegacao.self) private var nav
 
     var body: some View {
+        let conversa = nav.conversa
         ConversaView(modelo: conversa)
             .id(ObjectIdentifier(conversa))
             .navigationTitle(conversa.id == nil ? "Chat" : conversa.titulo)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        mostrandoLista = true
-                    } label: {
-                        Label("Conversas", systemImage: "list.bullet")
-                    }
-                    .accessibilityIdentifier("botaoConversas")
+                    BotaoPainel(identificador: "botaoConversas")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        abrir(nil)
+                        nav.abrirConversa(nil, app: app)
                     } label: {
                         Label("Nova conversa", systemImage: "square.and.pencil")
                     }
@@ -375,35 +370,6 @@ struct ChatView: View {
                     .accessibilityIdentifier("botaoNovaConversa")
                 }
             }
-            .onAppear { configurar() }
-            .sheet(isPresented: $mostrandoLista) {
-                NavigationStack {
-                    ListaConversasView(modelo: lista, atual: conversa.id, escolher: { id in
-                        mostrandoLista = false
-                        abrir(id)
-                    }, aoRenomear: { id, titulo in
-                        if conversa.id == id { conversa.titulo = titulo }
-                    }, aoApagar: { id in
-                        if conversa.id == id { abrir(nil) }
-                    })
-                }
-                .environment(app)
-            }
-    }
-
-    private func configurar() {
-        conversa.aoMudar = { [lista, app] in
-            Task { @MainActor in
-                if let api = app.api { await lista.carregar(api) }
-            }
-        }
-    }
-
-    private func abrir(_ id: Int?) {
-        if let id, id == conversa.id { return }
-        conversa.pausar()
-        conversa = ConversaModelo(id: id)
-        configurar()
     }
 }
 
@@ -444,7 +410,7 @@ struct ConversaView: View {
     private var conversa: some View {
         ScrollViewReader { leitor in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     if modelo.mensagens.isEmpty {
                         if modelo.carregando {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -458,6 +424,13 @@ struct ConversaView: View {
                         } else {
                             MensagemAssistenteView(mensagem: m, respondendo: modelo.emAndamento && m.id < 0,
                                                    conversa: modelo.id)
+                        }
+                    }
+                    if !modelo.emAndamento, let ultima = modelo.mensagens.last, !ultima.ehUsuario,
+                       let itens = ultima.partes.first(where: { $0.tipo == "sugestoes" })?.itens, !itens.isEmpty {
+                        SugestoesIAView(itens: itens) { texto in
+                            modelo.rascunho = texto
+                            focado = true
                         }
                     }
                     Color.clear.frame(height: 1).id("fimDaConversa")
@@ -764,153 +737,5 @@ struct ConversaView: View {
         guard let api = app.api, !paginas.isEmpty else { return }
         let pdf = await Task.detached(operation: { ImagensChat.pdf(paginas) }).value
         await modelo.anexar(api, nome: "Documento escaneado.pdf", dados: pdf, tipo: "application/pdf")
-    }
-}
-
-// MARK: - Lista de conversas
-
-struct ListaConversasView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var fechar
-    let modelo: ChatListaModelo
-    let atual: Int?
-    let escolher: (Int?) -> Void
-    let aoRenomear: (Int, String) -> Void
-    let aoApagar: (Int) -> Void
-
-    @State private var busca = ""
-    @State private var alvoRenomear: ConversaResumo?
-    @State private var mostrandoRenomear = false
-    @State private var novoTitulo = ""
-    @State private var alvoApagar: ConversaResumo?
-    @State private var mostrandoApagar = false
-
-    var body: some View {
-        let lista = modelo.visiveis(busca: busca)
-        List {
-            if let erro = modelo.erro {
-                Label(erro, systemImage: "wifi.exclamationmark")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
-            ForEach(lista) { c in
-                Button {
-                    escolher(c.id)
-                } label: {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(c.titulo.isEmpty ? "Conversa sem título" : c.titulo)
-                                .font(.body.weight(c.id == atual ? .semibold : .regular))
-                                .lineLimit(2)
-                            if let quando = Datas.instante(c.atualizadoEm ?? c.criadoEm) {
-                                Text(quando).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                        if c.emAndamento {
-                            ProgressView().controlSize(.small)
-                        } else if c.id == atual {
-                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("conversa-\(c.id)")
-                .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) {
-                        pedirApagar(c)
-                    } label: {
-                        Label("Apagar", systemImage: "trash")
-                    }
-                    Button {
-                        pedirRenomear(c)
-                    } label: {
-                        Label("Renomear", systemImage: "pencil")
-                    }
-                    .tint(.blue)
-                }
-                .contextMenu {
-                    Button {
-                        pedirRenomear(c)
-                    } label: {
-                        Label("Renomear", systemImage: "pencil")
-                    }
-                    Button(role: .destructive) {
-                        pedirApagar(c)
-                    } label: {
-                        Label("Apagar", systemImage: "trash")
-                    }
-                }
-            }
-        }
-        .listStyle(.plain)
-        .overlay {
-            if modelo.carregou && lista.isEmpty && modelo.erro == nil {
-                ContentUnavailableView(
-                    busca.isEmpty ? "Nenhuma conversa" : "Nada encontrado",
-                    systemImage: busca.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
-                    description: Text(busca.isEmpty ? "As conversas com a IA aparecem aqui." : "Nenhum título tem esse texto.")
-                )
-            } else if !modelo.carregou {
-                ProgressView()
-            }
-        }
-        .searchable(text: $busca, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar pelo título")
-        .navigationTitle("Conversas")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Fechar") { fechar() }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    escolher(nil)
-                } label: {
-                    Label("Nova conversa", systemImage: "square.and.pencil")
-                }
-            }
-        }
-        .refreshable { if let api = app.api { await modelo.carregar(api) } }
-        .task { if let api = app.api { await modelo.carregar(api) } }
-        .alert("Renomear conversa", isPresented: $mostrandoRenomear) {
-            TextField("Título", text: $novoTitulo)
-            Button("Cancelar", role: .cancel) {}
-            Button("Salvar") {
-                guard let c = alvoRenomear, let api = app.api else { return }
-                let titulo = novoTitulo
-                Task {
-                    if await modelo.renomear(api, c.id, titulo: titulo) {
-                        aoRenomear(c.id, titulo.trimmingCharacters(in: .whitespacesAndNewlines))
-                    }
-                }
-            }
-        }
-        .confirmationDialog("Apagar a conversa?", isPresented: $mostrandoApagar, titleVisibility: .visible) {
-            Button("Apagar", role: .destructive) {
-                guard let c = alvoApagar, let api = app.api else { return }
-                Task {
-                    if await modelo.apagar(api, c.id) { aoApagar(c.id) }
-                }
-            }
-        } message: {
-            Text("As mensagens e os anexos desta conversa serão apagados.")
-        }
-        .alert("Viajud", isPresented: Binding(get: { modelo.aviso != nil }, set: { if !$0 { modelo.aviso = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(modelo.aviso ?? "")
-        }
-    }
-
-    private func pedirRenomear(_ c: ConversaResumo) {
-        alvoRenomear = c
-        novoTitulo = c.titulo
-        mostrandoRenomear = true
-    }
-
-    private func pedirApagar(_ c: ConversaResumo) {
-        alvoApagar = c
-        mostrandoApagar = true
     }
 }

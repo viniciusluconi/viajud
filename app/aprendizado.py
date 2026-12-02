@@ -10,7 +10,7 @@ import unicodedata
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import db, horario
+from . import db, horario, roteador
 from .config import CLAUDE_MD, MOTOR
 
 ORDEM_INSTRUCOES = ["07_PREFERENCIAS_E_CORRECOES.md", "00_LEIA-ME.md", "01_PROTOCOLO_PROCESSO_COMPLETO.md",
@@ -233,7 +233,8 @@ def _chamar_ia(prompt):
     try:
         if provedor == "claude":
             # Rodando na pasta do motor, o Claude Code lê o CLAUDE.md (instruções e regras vigentes).
-            dados = analise.rodar_claude(prompt, MOTOR, f"regra-{uuid.uuid4().hex}", timeout_min=10, esquema=ESQUEMA_REGRA)
+            dados = analise.rodar_claude(prompt, MOTOR, f"regra-{uuid.uuid4().hex}", timeout_min=10, esquema=ESQUEMA_REGRA,
+                                         escolha=roteador.para_tarefa("regra"))
             res = dados.get("structured_output")
             return res if isinstance(res, dict) else analise.ler_json(dados.get("result") or "")
         if provedor in ("codex", "openai"):

@@ -92,9 +92,25 @@ function ligarEscolha(caixa, p, c) {
   return { carregar, montar };
 }
 
+// Chamadas e custo dos últimos 30 dias, por nível (só para o administrador conferir a economia).
+async function usoIA(el) {
+  try {
+    const r = await GET('/api/ia/uso?dias=30', true);
+    if (!el.isConnected || !r.chamadas) return;
+    const nomes = { rapido: 'rápido', padrao: 'padrão', avancado: 'avançado', maximo: 'máximo', fixo: 'fixo' };
+    const porNivel = {};
+    for (const l of r.linhas) porNivel[l.nivel] = (porNivel[l.nivel] || 0) + l.chamadas;
+    const dinheiro = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+    el.textContent = `Últimos 30 dias: ${r.chamadas} chamadas, ${dinheiro(r.custo_usd)} (` +
+      Object.entries(porNivel).map(([n, q]) => `${q} no nível ${nomes[n] || n}`).join(', ') + ').';
+    el.hidden = false;
+  } catch { /* sem o resumo de uso */ }
+}
+
 function conexaoClaude(c) {
   const k = c.config;
   const dis = c.admin ? '' : 'disabled';
+  const auto = k.claude_roteamento !== '0';
   return `<div class="cab"><h3>Conexão com o Claude</h3><span class="status-sis"><span class="ponto ${c.claude ? 'ok' : 'at'}"></span>${esc(c.claude || 'CLI indisponível')}</span></div>
     <div class="corpo grade">
       <fieldset class="ia-modo"><legend>Forma de acesso</legend><div class="linha">
@@ -106,7 +122,16 @@ function conexaoClaude(c) {
           <small>Gere o token com <code>claude setup-token</code>.</small></label>
         <label class="campo"><span>Chave da API Anthropic</span><input type="password" data-seg="claude_api_key" placeholder="${c.segredos.claude_api_key ? 'Salva no servidor' : 'sk-ant-…'}" ${dis} autocomplete="new-password"></label>
       </div>
-      ${escolhaModelo('claude', c, { modelo: 'data-cfg="claude_modelo"', esforco: 'data-cfg="claude_esforco"' })}
+      <div class="ia-auto">
+        <label class="check"><input type="checkbox" data-cfg="claude_roteamento" data-ia-auto ${auto ? 'checked' : ''} ${dis}>
+          Escolha automática do modelo (recomendado)</label>
+        <p class="ajuda">A cada tarefa, o Viajud escolhe o modelo do Claude e o nível de raciocínio pela complexidade:
+          o mais rápido e barato para consultas e listas, o intermediário para perguntas sobre o caso e peças comuns, o
+          mais capaz para análises e peças complexas (contestação, recursos, autos grandes). Se a resposta falhar na
+          conferência, a tarefa é refeita no nível de cima. A equipe não escolhe nem vê o modelo.</p>
+        <p class="ajuda" data-ia-uso hidden></p>
+      </div>
+      <div data-ia-fixo ${auto ? 'hidden' : ''}>${escolhaModelo('claude', c, { modelo: 'data-cfg="claude_modelo"', esforco: 'data-cfg="claude_esforco"' })}</div>
       <div class="linha">${c.admin ? '<button class="btn primario" data-cfg-acao="salvar-claude">Salvar configuração</button>' : ''}
         <button class="btn" data-cfg-acao="testar-claude">Testar conexão</button><span class="ajuda" role="status" id="res-claude"></span></div>
     </div>`;
@@ -261,6 +286,12 @@ function ligarIA(c) {
     else if (dispositivo.codigo) mostrarDevice({ ...c.codex, fase: 'desconectado' });
   }
   escolhas = Object.fromEntries(Object.keys(NOMES_IA).map(p => [p, ligarEscolha($(`[data-escolha="${p}"]`, raiz), p, c)]));
+  // Escolha automática do modelo: o modelo fixo só aparece com ela desligada.
+  const autoIA = $('[data-ia-auto]', raiz);
+  if (autoIA) {
+    autoIA.addEventListener('change', () => { $('[data-ia-fixo]', raiz).hidden = autoIA.checked; });
+    if (c.admin) usoIA($('[data-ia-uso]', raiz));
+  }
   ligarAbas($('#abas-ia', raiz), p => { S.abaIA = p; marcarEnderecoConfig(); atualizar(); });
   mostrarDevice(dispositivo);
 

@@ -76,10 +76,14 @@ struct ParteChat: Decodable, Hashable, Sendable {
     var modo: String?
     var processoId: Int?
     var numero: String?
+    /// Escopo da regra proposta para o Aprendizado.
+    var escopo: String?
+    /// Próximos passos sugeridos pela IA no fim da resposta (parte "sugestoes").
+    var itens: [String]?
 
     enum CodingKeys: String, CodingKey {
         case tipo, texto, id, nome, anexoTipo, alvo, rotulo, estado, erro, resumo, versaoEsperada, modo, processoId,
-             numero
+             numero, escopo, itens
     }
 
     init(tipo: String, texto: String? = nil) {
@@ -103,6 +107,8 @@ struct ParteChat: Decodable, Hashable, Sendable {
         modo = c.texto(.modo)
         processoId = c.inteiro(.processoId)
         numero = c.texto(.numero)
+        escopo = c.texto(.escopo)
+        itens = try? c.decodeIfPresent([String].self, forKey: .itens)
     }
 }
 
@@ -425,10 +431,61 @@ enum TextoChat {
         return String(termo)
     }
 
-    /// Markdown simples das respostas: negrito, itálico, código e links (inline), com títulos em negrito e listas
-    /// com marcador. As quebras de linha são mantidas.
+    /// O texto sem o bloco <sugestoes> que a IA escreve no fim (os próximos passos viram botões), inclusive enquanto
+    /// a resposta chega aos pedaços.
+    static func semSugestoes(_ texto: String) -> String {
+        var t = texto
+        if let r = t.range(of: "<sugest", options: [.caseInsensitive]) {
+            t = String(t[..<r.lowerBound])
+        } else if let r = t.range(of: "<", options: .backwards), t[r.lowerBound...].count <= 7,
+                  "<sugest".hasPrefix(t[r.lowerBound...].lowercased()) {
+            t = String(t[..<r.lowerBound])
+        }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Tabela em Markdown vira lista (no celular não há largura para colunas): uma linha por item, com as células
+    /// separadas por "·". O cabeçalho e a linha de separação saem.
+    static func tabelasEmLista(_ linhas: [String]) -> [String] {
+        var saida: [String] = []
+        var tabela: [String] = []
+        func separador(_ linha: String) -> Bool {
+            let t = linha.trimmingCharacters(in: .whitespaces)
+            return t.contains("-") && t.allSatisfy { "|-: ".contains($0) }
+        }
+        func celulas(_ linha: String) -> [String] {
+            var t = linha.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("|") { t.removeFirst() }
+            if t.hasSuffix("|") { t.removeLast() }
+            return t.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        func fechar() {
+            guard !tabela.isEmpty else { return }
+            let corpo = tabela.count > 1 && separador(tabela[1]) ? Array(tabela.dropFirst(2)) : tabela
+            for linha in corpo where !separador(linha) {
+                let itens = celulas(linha)
+                if !itens.isEmpty { saida.append("- " + itens.joined(separator: " · ")) }
+            }
+            tabela = []
+        }
+        for linha in linhas {
+            let t = linha.trimmingCharacters(in: .whitespaces)
+            if t.count > 1, t.hasPrefix("|"), t.hasSuffix("|") {
+                tabela.append(linha)
+            } else {
+                fechar()
+                saida.append(linha)
+            }
+        }
+        fechar()
+        return saida
+    }
+
+    /// Markdown simples das respostas: negrito, itálico, código e links (inline), com títulos em negrito, listas
+    /// com marcador e tabelas como listas. As quebras de linha são mantidas.
     static func markdown(_ texto: String) -> AttributedString {
-        let linhas = texto.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n").map { linha -> String in
+        let brutas = texto.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
+        let linhas = tabelasEmLista(brutas).map { linha -> String in
             let recuo = String(linha.prefix(while: { $0 == " " }))
             let resto = linha.dropFirst(recuo.count)
             if resto.hasPrefix("#") {
@@ -460,12 +517,28 @@ struct BlocoChat: Identifiable, Hashable {
         case erro(String)
         case aviso(String)
         case proposta(String)
+        /// Regra proposta pela IA para o Aprendizado (vale depois de salva).
+        case regra(ParteChat)
     }
 
     var id: Int
     var tipo: Tipo
 
+    /// Ordem de leitura (a mesma do servidor, chat.ordenar_partes): o texto com as consultas, depois a peça e, no fim,
+    /// o aviso de interrupção ou a falha. A IA pode chamar gerar_peca antes de escrever o relatório: a peça fica por
+    /// último, depois dele.
+    static func ordem(_ tipo: String) -> Int {
+        switch tipo {
+        case "peca", "proposta", "regra": return 1
+        case "aviso", "erro": return 2
+        default: return 0
+        }
+    }
+
     static func agrupar(_ partes: [ParteChat]) -> [BlocoChat] {
+        let ordenadas = partes.enumerated()
+            .sorted { (ordem($0.element.tipo), $0.offset) < (ordem($1.element.tipo), $1.offset) }
+            .map { $0.element }
         var blocos: [BlocoChat] = []
         var atividades: [String] = []
         func fecharAtividades() {
@@ -474,13 +547,13 @@ struct BlocoChat: Identifiable, Hashable {
                 atividades = []
             }
         }
-        for p in partes {
+        for p in ordenadas {
             if p.tipo == "atividade" {
                 atividades.append(p.texto ?? "Consulta")
                 continue
             }
             let tipo: Tipo?
-            let texto = p.texto ?? ""
+            let texto = p.tipo == "texto" ? TextoChat.semSugestoes(p.texto ?? "") : (p.texto ?? "")
             switch p.tipo {
             case "texto" where !texto.isEmpty: tipo = .texto(texto)
             case "peca": tipo = .peca(p)
@@ -489,6 +562,7 @@ struct BlocoChat: Identifiable, Hashable {
             case "erro": tipo = .erro(texto.isEmpty ? (p.erro ?? "Erro na resposta.") : texto)
             case "aviso" where !texto.isEmpty: tipo = .aviso(texto)
             case "proposta": tipo = .proposta(p.resumo ?? (texto.isEmpty ? "Proposta de peça" : texto))
+            case "regra" where !texto.isEmpty: tipo = .regra(p)
             default: tipo = nil
             }
             guard let tipo else { continue }
@@ -552,6 +626,11 @@ extension APIClient {
 
     func resumoChat() async throws -> ResumoDia {
         try await get("/api/chat/resumo")
+    }
+
+    /// Salva no Aprendizado ("salvar") ou descarta ("descartar") a regra que a IA propôs na conversa.
+    func regraChat(conversa: Int, regra: String, acao: String) async throws -> ParteChat {
+        try await enviar("POST", "/api/chat/conversas/\(conversa)/regras/\(regra)/\(acao)", corpo: [:])
     }
 
     /// Arquivo de um anexo da conversa (para abrir no ArquivoView).

@@ -7,7 +7,7 @@ import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import analise, db, gerador, openai_ia, sistemas
+from . import analise, db, gerador, openai_ia, roteador, sistemas
 from .config import SAIDA
 
 CNJ = re.compile(r"[0-9]{7}-[0-9]{2}\.[0-9]{4}\.[0-9]\.[0-9]{2}\.[0-9]{4}")
@@ -40,7 +40,8 @@ def escolher(indice, numero, pacote, pedido, anterior, provedor, modelo):
     else:
         with TemporaryDirectory(prefix="fl-relacionado-triagem-") as tmp:
             r = analise.rodar_claude(instrucoes+"\n\n"+texto,Path(tmp),secrets.token_hex(12),timeout_min=1,
-                                    esquema=esquema,sem_ferramentas=True)
+                                    esquema=esquema,sem_ferramentas=True,
+                                    escolha=roteador.para_tarefa("classificacao"))
         res = r.get("structured_output") or analise.ler_json(r.get("result") or "")
     return (res if isinstance(res,dict) else {}), possiveis
 

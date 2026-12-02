@@ -13,7 +13,7 @@ ESQUEMA = """
 CREATE TABLE IF NOT EXISTS usuarios (
   id INTEGER PRIMARY KEY, nome TEXT NOT NULL, login TEXT NOT NULL UNIQUE COLLATE NOCASE,
   senha_hash TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0, criado_em TEXT,
-  ativo INTEGER NOT NULL DEFAULT 1, ultimo_acesso TEXT);
+  ativo INTEGER NOT NULL DEFAULT 1, ultimo_acesso TEXT, chat_respostas TEXT NOT NULL DEFAULT 'concisa');
 CREATE TABLE IF NOT EXISTS sessoes (
   token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, criado_em TEXT, expira_em TEXT);
 CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT);
@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS consultas_tribunal (
   sistema TEXT NOT NULL, numero TEXT NOT NULL, tipo TEXT NOT NULL, estado TEXT NOT NULL, mensagem TEXT,
   criado_em TEXT NOT NULL, concluido_em TEXT);
 CREATE INDEX IF NOT EXISTS consultas_tribunal_hora ON consultas_tribunal(sistema, criado_em);
+CREATE TABLE IF NOT EXISTS uso_ia (
+  id INTEGER PRIMARY KEY, tarefa TEXT NOT NULL, nivel TEXT, modelo TEXT, esforco TEXT, motivo TEXT, modelo_real TEXT,
+  custo_usd REAL, duracao_s REAL, ok INTEGER NOT NULL DEFAULT 1, ref TEXT, criado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS uso_ia_data ON uso_ia(criado_em);
 """
 
 
@@ -114,7 +118,9 @@ def conexao():
 
 
 # Colunas criadas depois da primeira versão: o banco já instalado as recebe na partida, sem perder dados.
-COLUNAS_NOVAS = {"usuarios": {"ativo": "INTEGER NOT NULL DEFAULT 1", "ultimo_acesso": "TEXT"},
+COLUNAS_NOVAS = {"usuarios": {"ativo": "INTEGER NOT NULL DEFAULT 1", "ultimo_acesso": "TEXT",
+                              "chat_respostas": "TEXT NOT NULL DEFAULT 'concisa'"},
+                 "conversas": {"nivel_ia": "TEXT"},
                  "protocolos_projudi": {"urgente": "INTEGER NOT NULL DEFAULT 0"},
                  "protocolos_eproc": {"ciencia": "INTEGER NOT NULL DEFAULT 0"},
                  "renuncias_projudi": {"status_analise": "TEXT NOT NULL DEFAULT 'sem_peca'"}}

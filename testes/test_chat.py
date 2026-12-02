@@ -128,6 +128,9 @@ def main_teste():
         assert texto_de(msg) == f"Processo {NUMERO} (nova), 1 documento(s) nos autos.", texto_de(msg)
         ch = chamadas()
         assert len(ch) == 1 and "--resume" not in ch[0]["args"], ch
+        # roteador: pergunta sobre o caso vai para o modelo intermediário, com o nível de raciocínio explícito
+        assert ch[0]["args"][ch[0]["args"].index("--model") + 1] == "claude-sonnet-5-5", ch[0]["args"]
+        assert ch[0]["args"][ch[0]["args"].index("--effort") + 1] == "medium", ch[0]["args"]
         assert ch[0]["cwd"] == str(RAIZ / "motor")
         assert "# Pacote do processo" in ch[0]["prompt"] and "comprovante.txt" in ch[0]["prompt"]
         dirs = [ch[0]["args"][i + 1] for i, a in enumerate(ch[0]["args"]) if a == "--add-dir"]
@@ -139,12 +142,32 @@ def main_teste():
         assert not list(chat.PASTA_CHAT.glob("*.json")), "a configuração MCP temporária deveria ter sido apagada"
         assert eventos(c, cid, 999)[-1]["tipo"] == "fim"          # reconexão depois do fim não fica presa
 
+        # ---- tamanho das respostas: concisa por padrão; a escolha fica no perfil e vai nas instruções da IA
+        instrucoes = lambda: chamadas()[-1]["args"][chamadas()[-1]["args"].index("--append-system-prompt") + 1]  # noqa: E731
+        assert "até cerca de 120 palavras" in instrucoes() and "Formato das respostas" in instrucoes()
+        assert c.get("/api/estado-inicial").json()["usuario"]["chat_respostas"] == "concisa"
+        assert c.patch("/api/perfil", json={"chat_respostas": "enorme"}, headers=H).status_code == 400
+        assert c.patch("/api/perfil", json={"chat_respostas": "detalhada"}, headers=H).json()["chat_respostas"] == "detalhada"
+        assert c.get("/api/estado-inicial").json()["usuario"]["chat_respostas"] == "detalhada"
+
         # ---- pedido de peça: a geração começa na hora, pela mesma função do botão das intimações
         evs, msg = conversar(c, cid, "PROPOR a peça com o comprovante.txt")
+        assert "desenvolva os fundamentos" in instrucoes() and "120 palavras" not in instrucoes()
+        assert c.patch("/api/perfil", json={"chat_respostas": "concisa"}, headers=H).is_success
         peca = next(p for p in msg["partes"] if p["tipo"] == "peca")
         assert peca["estado"] == "gerando" and peca["modo"] == "nova_peca" and peca["versao_esperada"] == 1, peca
         assert peca["incluidos"] == [anexo["id"]] and peca["resumo"] == "Pedido de inclusão no SERASAJUD", peca
         assert any(e["tipo"] == "peca" for e in evs)
+        # A IA escreveu o texto depois de chamar gerar_peca: na resposta, o relatório vem antes e a peça por último.
+        tipos = [p["tipo"] for p in msg["partes"]]
+        assert tipos == ["texto", "peca"], tipos
+        assert [p["tipo"] for p in c.get(f"/api/chat/conversas/{cid}").json()["mensagens"][-1]["partes"]] == tipos
+        # Respostas antigas, gravadas na ordem das chamadas (peça antes do texto), também saem com a peça por último.
+        original = db.um("SELECT partes FROM mensagens WHERE id=?", (msg["id"],))["partes"]
+        db.executar("UPDATE mensagens SET partes=? WHERE id=?", (db.json_texto(list(reversed(msg["partes"]))), msg["id"]))
+        antigas = c.get(f"/api/chat/conversas/{cid}").json()["mensagens"][-1]["partes"]
+        assert [p["tipo"] for p in antigas] == ["texto", "peca"], antigas
+        db.executar("UPDATE mensagens SET partes=? WHERE id=?", (original, msg["id"]))
         assert chamadas()[-1]["args"][chamadas()[-1]["args"].index("--resume") + 1] == "sessao-chat-1"
         d = esperar(c, pid)
         assert d["status"] == "concluido" and d["versao"] == 1, d["mensagem"]
@@ -191,6 +214,31 @@ def main_teste():
         assert c.post(f"/api/chat/conversas/{cid}/propostas/antiga2/descartar", headers=H).json()["estado"] == "descartada"
         d = esperar(c, pid)
         assert d["versao"] == 3 and d["versoes"][0]["adendo"] == "Acrescentar o pedido de RENAJUD.", d["mensagem"]
+
+        # ---- ensinar ao Viajud: a IA propõe a regra num cartão; só o clique em Salvar a põe no Aprendizado
+        from app import aprendizado
+        evs, msg = conversar(c, cid, "ENSINAR: a partir de agora, atualize pelo IPCA-E até a citação")
+        assert [p["tipo"] for p in msg["partes"]] == ["texto", "regra"], msg["partes"]      # o cartão vem por último
+        proposta = msg["partes"][-1]
+        assert proposta["estado"] == "proposta" and proposta["escopo"] == "Cumprimento de sentença e execução", proposta
+        assert any(e["tipo"] == "regra" for e in evs)
+        assert not any("IPCA-E" in r["texto"] for r in aprendizado.listar()), "nada vale antes do clique"
+        url = f"/api/chat/conversas/{cid}/regras/{proposta['id']}"
+        assert c2.post(url + "/salvar", headers=H).status_code == 404             # conversa de outra pessoa
+        r = c.post(url + "/salvar", headers=H)
+        assert r.status_code == 200 and r.json()["estado"] == "salva", r.text
+        salva = next(x for x in aprendizado.listar() if x["id"] == r.json()["regra_id"])
+        assert salva["texto"].startswith("Nos cumprimentos de sentença") and salva["escopo"] == proposta["escopo"]
+        assert salva["origem"].startswith("Chat: ") and salva["ativo"] == 1, salva
+        assert c.post(url + "/salvar", headers=H).status_code == 409             # uma vez só
+        assert c.post(url + "/apagar", headers=H).status_code == 404
+        partes = c.get(f"/api/chat/conversas/{cid}").json()["mensagens"][-1]["partes"]
+        assert partes[-1]["estado"] == "salva", partes
+        _, msg = conversar(c, cid, "ENSINAR de novo")
+        assert "O usuário salvou a regra no Aprendizado" in chamadas()[-1]["prompt"]
+        r = c.post(f"/api/chat/conversas/{cid}/regras/{msg['partes'][-1]['id']}/descartar", headers=H)
+        assert r.json()["estado"] == "descartada" and len([x for x in aprendizado.listar() if "IPCA-E" in x["texto"]]) == 1
+        aprendizado.excluir(salva["id"])
 
         # ---- sessão perdida: recomeça com os autos e a conversa até aqui
         db.executar("UPDATE conversas SET sessao='sessao-perdida' WHERE id=?", (cid,))
@@ -266,6 +314,22 @@ def main_teste():
         assert "CHAT GERAL DO ESCRITÓRIO" in ch["args"][ch["args"].index("--append-system-prompt") + 1]
         assert "# Contexto da conversa: chat geral do escritório" in ch["prompt"]
         assert db.um("SELECT titulo FROM conversas WHERE id=?", (gid,))["titulo"] == "Prazos da semana"
+        assert "Próximos passos sugeridos" in ch["args"][ch["args"].index("--append-system-prompt") + 1]
+
+        # ---- próximos passos: o bloco <sugestoes> sai do texto e vira os botões acima da caixa de mensagem
+        evs, msg = conversar(c, gid, "SUGERIR o que fazer")
+        assert "<sugestoes>" not in texto_de(msg) and texto_de(msg) == "Resposta de teste do chat.", texto_de(msg)
+        assert msg["partes"][-1] == {"tipo": "sugestoes", "itens": [
+            "Baixar os autos do @0005555-11.2025.8.16.0001 e analisar junto", "Gerar a peça"]}, msg["partes"]
+        assert c.get(f"/api/chat/conversas/{gid}").json()["mensagens"][-1]["partes"][-1]["tipo"] == "sugestoes"
+        # @número digitado (ou de uma sugestão) vira menção, se o processo está no Viajud (numa conversa à parte, para
+        # não citar o processo nesta, que confere logo abaixo a peça sem @)
+        outra = c.post("/api/chat/conversas", json={"processo_id": None}, headers=H).json()["id"]
+        r = c.post(f"/api/chat/conversas/{outra}/mensagens", json={"texto": f"Resuma o @{NUMERO}"}, headers=H)
+        citadas = [p for p in r.json()["mensagem"]["partes"] if p["tipo"] == "mencao"]
+        assert citadas == [{"tipo": "mencao", "alvo": "processo", "id": pid, "rotulo": NUMERO}], r.json()
+        eventos(c, outra)
+        assert c.delete(f"/api/chat/conversas/{outra}", headers=H).is_success
 
         # ---- peça pelo chat geral: só para processo citado com @
         _, msg = conversar(c, gid, f"PECA_GERAL do processo id {pid} no Viajud")

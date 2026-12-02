@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Substituto do `claude` para testes: devolve o JSON no formato do Claude Code (--output-format json)."""
 import json
+import os
 import re
 import sys
 
@@ -12,6 +13,10 @@ if "stream-json" in args:                   # chat do Viajud (app/chat.py)
 prompt = args[args.index("-p") + 1] if "-p" in args else ""
 if prompt.startswith("--"):
     prompt = sys.stdin.read()
+modelo = args[args.index("--model") + 1] if "--model" in args else ""
+if os.environ.get("VIAJUD_TESTE_CLAUDE_LOG"):  # registro das chamadas (testes do roteador de modelos)
+    with open(os.environ["VIAJUD_TESTE_CLAUDE_LOG"], "a", encoding="utf-8") as log:
+        log.write(json.dumps({"args": args, "prompt": prompt[-2000:]}, ensure_ascii=False) + "\n")
 sessao = args[args.index("--resume") + 1] if "--resume" in args else "sessao-falsa-1"
 if "--effort" in args:                      # nível de inteligência escolhido em Configurações
     assert args[args.index("--effort") + 1] in ("low", "medium", "high", "xhigh", "max"), args
@@ -59,6 +64,10 @@ m = re.search(r"(/\S+?/tarefa\.md)", prompt)
 tarefa = open(m.group(1), encoding="utf-8").read() if m else prompt
 if "QUEBRAR" in tarefa and not correcao:
     peca += "Valor [A CONFIRMAR].\n"
+if "RESPOSTA_INVALIDA_ATE_OPUS" in tarefa and ("haiku" in modelo or "sonnet" in modelo):   # o barato falha no formato
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "Sem JSON desta vez.",
+                      "session_id": sessao, "total_cost_usd": 0.01}))
+    sys.exit(0)
 
 res = {
     "numero": "0001234-56.2024.8.16.0021", "cliente": "Empresa Exemplo Ltda.", "polo_cliente": "Exequente",

@@ -257,7 +257,7 @@ def testar_releitura_em_ajustes():
     pid = pipeline.listar_fila("projudi")[0]["id"]
     guia = Path(DADOS.name) / "guia-teste.md"
     chamadas = []
-    def responder(prompt, pasta, chave, sessao=None):
+    def responder(prompt, pasta, chave, sessao=None, escolha=None):
         chamadas.append((sessao, prompt))
         ajuste = "AJUSTE PEDIDO PELO USUÁRIO" in prompt
         return {"session_id": "sessao-teste", "structured_output": {
@@ -331,6 +331,11 @@ def testar_interface(adm, leitor):
         expect(pag.locator("#ia-em-uso")).to_have_text("Claude")
         claude = pag.locator('[data-provedor="claude"]')
         modelo, inteligencia = claude.get_by_role("combobox", name="Modelo", exact=True), claude.get_by_role("combobox", name="Inteligência (esforço de raciocínio)")
+        # Escolha automática do modelo ligada por padrão: o modelo fixo só aparece ao desligá-la.
+        automatica = claude.get_by_role("checkbox", name="Escolha automática do modelo (recomendado)")
+        expect(automatica).to_be_checked()
+        expect(modelo).to_be_hidden()
+        automatica.uncheck()
         expect(modelo).to_have_value("opus")
         modelo.select_option("claude-haiku-4-5")
         expect(inteligencia).to_be_disabled()
@@ -343,6 +348,7 @@ def testar_interface(adm, leitor):
                 break
             time.sleep(.05)
         assert db.cfg_ler("claude_modelo") == "claude-opus-5-5" and db.cfg_ler("claude_esforco") == "xhigh"
+        assert db.cfg_ler("claude_roteamento") == "0"
         modelo.select_option("__outro__")
         claude.get_by_label("Identificador do modelo").fill("claude-modelo-novo")
         expect(inteligencia.locator("option")).to_have_count(6)          # padrão + os cinco níveis
