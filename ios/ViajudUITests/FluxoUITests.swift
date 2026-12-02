@@ -91,7 +91,9 @@ final class FluxoUITests: XCTestCase {
         foto("05-peca")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        app.buttons["Intimações"].firstMatch.tap()
+        // A aba do processo, no controle segmentado: app.buttons["Intimações"] achava antes o botão Voltar, que leva
+        // o título da lista ("Intimações").
+        app.segmentedControls.buttons["Intimações"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Despacho - intimar a parte autora para dar andamento"].waitForExistence(timeout: 5))
         foto("06-intimacoes-do-processo")
     }
