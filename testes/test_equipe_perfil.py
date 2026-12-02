@@ -266,7 +266,8 @@ def conferir_perfil(pag):
     dados.get_by_label("Nome", exact=True).fill("Ana Administradora")
     dados.get_by_role("button", name="Salvar dados").click()
     expect(pag.get_by_role("button", name="Perfil de Ana Administradora")).to_be_visible()
-    expect(pag.locator(".nome-perfil")).to_have_text("Ana Administradora")
+    expect(pag.locator("#menu-perfil .dados-perfil strong")).to_have_text("Ana Administradora")
+    expect(pag.locator(".perfil .avatar")).to_have_text("AA")
     assert db.um("SELECT nome FROM usuarios WHERE id=1")["nome"] == "Ana Administradora"
 
     senhas = pag.locator("#form-senha")

@@ -265,8 +265,7 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 .gatilho-menu:focus-visible { outline: none; border-color: var(--ring); box-shadow: var(--anel); }
 .gatilho-menu > .icone-mdi:last-child:not(:only-child) { font-size: 14px; color: var(--muted-foreground); transition: transform var(--tempo); }
 .gatilho-menu[aria-expanded=true] > .icone-mdi:last-child:not(:only-child) { transform: rotate(180deg); }
-.perfil > .gatilho-menu { height: 32px; min-width: 32px; padding: 0 8px; }
-.nome-perfil { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perfil > .gatilho-menu { height: 32px; min-width: 32px; gap: 4px; padding: 0 6px 0 4px; }
 .painel-menu, .menu-acoes { color: var(--popover-foreground); background: var(--popover); border: 0; border-radius: var(--radius-lg);
   box-shadow: var(--contorno), var(--shadow-md); }
 .painel-menu { position: absolute; z-index: 12; top: calc(100% + 4px); right: 0; width: max-content; min-width: 14rem; max-width: min(340px, 92vw);
@@ -1054,8 +1053,6 @@ dialog[open]::backdrop { animation: aparecer .1s ease-out both; }
   .planilha-info { grid-template-columns: 1fr; gap: 0; }
   .planilha-info dd + dt { margin-top: 8px; }
   .planilha-resumo { width: 100%; }
-  .nome-perfil { display: none; }
-  .perfil > .gatilho-menu > .icone-mdi:last-child { display: none; }
   .perfil > .gatilho-menu { padding: 0 4px; }
   .btn-barra { width: 40px; height: 40px; }
   .corpo-janela:not(.painel-aberto) .painel-nav { display: none; }

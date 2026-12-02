@@ -383,7 +383,8 @@ function menuTopo(id, rotulo, gatilho, conteudo, classe = '') {
 function menuPerfil() {
   const nome = esc(S.eu.nome);
   return menuTopo('menu-perfil', 'Perfil de ' + S.eu.nome,
-    `<span class="avatar eu" aria-hidden="true">${esc(iniciais(S.eu.nome))}</span><span class="nome-perfil">${nome}</span>${icone('chevron-down')}`,
+    // No cabeçalho, só o avatar e a seta; o nome fica no menu e no rótulo do botão.
+    `<span class="avatar eu" aria-hidden="true">${esc(iniciais(S.eu.nome))}</span>${icone('chevron-down')}`,
     `<div class="dados-perfil"><strong>${nome}</strong><span>${funcao(S.eu)} · ${esc(S.eu.login)}</span></div>
      <a href="#perfil">${icone('account-circle-outline')}Meu perfil</a>
      <button type="button" id="sair">${icone('logout')}Sair</button>`, 'perfil');
