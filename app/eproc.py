@@ -288,9 +288,29 @@ def opcoes(pid, usuario, pedido):
         raise Erro("O eproc não retornou as opções deste processo. Confira o acesso e tente novamente.") from None
 
 
+def _alvo_guardado(sistema, numero, assinatura):
+    """O processo como ficou na última leitura da lista (com o link de abertura), se a intimação ainda for a mesma."""
+    r = db.um("SELECT dados, assinatura FROM processos WHERE sistema=? AND numero=?", (sistema, numero))
+    dados = db.json_carregar(r["dados"], {}) if r else {}
+    if not r or r["assinatura"] != assinatura or not isinstance(dados, dict) or not dados.get("url"):
+        return None
+    return {"numero": numero, "url": dados["url"], "intimacoes": dados.get("intimacoes") or []}
+
+
 def consultar_opcoes(nav, numero, assinatura, evento, prazos):
+    """Só leitura: os eventos, prazos, tipos e sigilos do formulário. Abre o processo pelo link guardado na última
+    leitura da lista, sem reler as listas do tribunal (o que levava mais de um minuto). Se o link não valer mais (sessão
+    nova), relê as listas. O envio do protocolo confere as listas de novo antes de peticionar."""
     try:
-        resultado = portal.opcoes(nav, _localizar(nav, numero, assinatura), evento, prazos)
+        resultado = None
+        alvo = _alvo_guardado(nav.sistema, numero, assinatura)
+        if alvo:
+            try:
+                resultado = portal.opcoes(nav, alvo, evento, prazos)
+            except (portal.ErroPortal, portal.ErroNavegador):
+                resultado = None
+        if resultado is None:
+            resultado = portal.opcoes(nav, _localizar(nav, numero, assinatura), evento, prazos)
     except portal.ErroNavegador:
         raise sistemas.ErroSistema("O eproc não carregou os campos do evento. Confira a sessão e consulte novamente.") from None
     resultado["eventos"] = [e for e in EVENTOS if e in resultado["eventos"]]

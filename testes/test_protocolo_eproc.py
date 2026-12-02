@@ -436,11 +436,28 @@ def principal():
         assert aguardar(5)["recibo"] == "Evento 9"
         assert enviar(6,pedido(previa(6))).status_code == 202 and aguardar(6)["recibo"] == "Evento 9"
         assert casos["6"]["uploads"] == [(pdf(107),"4","0")] and casos["6"]["publicados"] == ["900","112"]
+        # A consulta do evento (só leitura) abre o processo pelo link guardado, sem reler as listas do tribunal.
+        listagens = []
+        listar_original = nav._listar
+        import inspect
+        # Só as leituras pedidas pela consulta (a atualização automática da fila também lê, em paralelo).
+        nav._listar = lambda opcoes=None: (listagens.append(1) if any(f.function == "consultar_opcoes" for f in inspect.stack())
+                                           else None, listar_original(opcoes))[1]
         for n in (8,9):
             plano = pedido(previa(n))
             url = f"/api/processos/{n}/eproc/opcoes"
             campos = {k:plano[k] for k in ("evento","assinatura","versao")}
             [doc] = cliente.post(url, headers=H, json=campos).json()["pendentes"]
+            assert not listagens, "a consulta releu as listas do tribunal"
+            if n == 9:
+                # Link guardado que não abre mais (sessão nova): relê as listas e consulta pelo link novo.
+                dados = json.loads(db.um("SELECT dados FROM processos WHERE id=9")["dados"])
+                db.executar("UPDATE processos SET dados=? WHERE id=9",
+                            (json.dumps({**dados, "url": dados["url"].replace("caso=9", "caso=8")}),))
+                [doc] = cliente.post(url, headers=H, json=campos).json()["pendentes"]
+                assert listagens == [1]
+                db.executar("UPDATE processos SET dados=? WHERE id=9", (json.dumps(dados),))
+                listagens.clear()
             if n == 8:
                 assert doc["versao"] is None
                 assert enviar(n,{**plano,"substituir":[{**doc,"versao":1}]}).status_code == 409

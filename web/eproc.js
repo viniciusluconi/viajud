@@ -110,7 +110,7 @@ function processoEproc(i, previa, emLote, atualizarBotao) {
     $('.grade', pendentes).replaceChildren();
     substituir = [];
     if (!escolhido) { status.textContent = 'Escolha um evento disponível neste processo.'; return; }
-    status.textContent = 'Consultando os prazos e os tipos de documento no eproc…';
+    status.textContent = 'Consultando os prazos e os tipos de documento no eproc… Pode levar até um minuto; o botão é liberado ao terminar.';
     try {
       const r = await POST(`/api/processos/${i.id}/eproc/opcoes`, { versao: i.versao, assinatura: i.assinatura, evento: escolhido });
       if (vez !== consulta || !bloco.isConnected) return;
