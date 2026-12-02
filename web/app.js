@@ -3462,6 +3462,30 @@ async function acaoConfig(e) {
         }
       });
       aviso('Configuração do Claude salva.', 'ok');
+    } else if (acao === 'conectar-claude') {
+      const raiz = ac.closest('.cartao');
+      const janela = window.open('about:blank', '_blank');   // aberta no clique, antes da resposta, para o navegador não bloquear
+      try {
+        const r = await POST('/api/ia/claude/conectar');
+        raiz.dataset.claudeTentativa = r.tentativa;
+        if (janela) janela.location.href = r.url;
+        else window.open(r.url, '_blank');
+      } catch (err) { if (janela) janela.close(); throw err; }
+      $('[data-claude-codigo]', raiz).hidden = false;
+      $('[data-claude-estado]', raiz).textContent = 'Entre na conta no Claude, autorize e cole aqui o código exibido.';
+      $('[data-claude-campo]', raiz).focus();
+    } else if (acao === 'concluir-claude') {
+      const raiz = ac.closest('.cartao');
+      const campo = $('[data-claude-campo]', raiz);
+      await POST('/api/ia/claude/concluir', { tentativa: raiz.dataset.claudeTentativa, codigo: campo.value });
+      campo.value = '';
+      aviso('Assinatura do Claude conectada.', 'ok');
+      await paginaConfig();
+    } else if (acao === 'desconectar-claude') {
+      if (!await perguntar('Desconectar a assinatura do Claude neste servidor?', 'Desconectar')) return;
+      await POST('/api/ia/claude/desconectar');
+      aviso('Assinatura desconectada.', 'ok');
+      await paginaConfig();
     } else if (acao === 'testar-claude') {
       $('#res-claude').textContent = 'Testando…';
       const r = await POST('/api/claude/testar');

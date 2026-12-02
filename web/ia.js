@@ -118,8 +118,13 @@ function conexaoClaude(c) {
         <label class="check"><input type="radio" name="modo" value="api" ${k.claude_modo === 'api' ? 'checked' : ''} ${dis}> API Anthropic</label>
       </div></fieldset>
       <div class="grade c2">
-        <label class="campo"><span>Token da assinatura</span><input type="password" data-seg="claude_token" placeholder="${c.segredos.claude_token ? 'Salvo no servidor' : 'Token de acesso'}" ${dis} autocomplete="new-password">
-          <small>Gere o token com <code>claude setup-token</code>.</small></label>
+        <div class="campo" data-claude-oauth><span>Assinatura do Claude</span>
+          <p class="ajuda" data-claude-estado>${c.segredos.claude_token ? 'Conta conectada.' : 'Nenhuma conta conectada.'}</p>
+          ${c.admin ? `<div class="linha"><button class="btn" type="button" data-cfg-acao="conectar-claude">${c.segredos.claude_token ? 'Reconectar' : 'Conectar com o Claude'}</button>
+            ${c.segredos.claude_token ? '<button class="btn" type="button" data-cfg-acao="desconectar-claude">Desconectar</button>' : ''}</div>
+          <div class="linha" data-claude-codigo hidden><input type="text" data-claude-campo placeholder="Cole aqui o código exibido pelo Claude" autocomplete="off" spellcheck="false">
+            <button class="btn primario" type="button" data-cfg-acao="concluir-claude">Concluir</button></div>` : ''}
+        </div>
         <label class="campo"><span>Chave da API Anthropic</span><input type="password" data-seg="claude_api_key" placeholder="${c.segredos.claude_api_key ? 'Salva no servidor' : 'sk-ant-…'}" ${dis} autocomplete="new-password"></label>
       </div>
       <div class="ia-auto">

@@ -186,7 +186,7 @@ Em **Configurações › Inteligência artificial**, o administrador conecta os 
 
 - **Codex CLI**. Clique em **Gerar código de dispositivo** e depois em **Abrir página da OpenAI**. Entre na conta do ChatGPT e informe o código mostrado no aplicativo. A aba mostra **Conta conectada** ao concluir. Se a conta exigir, habilite o login por código de dispositivo nas configurações de segurança do ChatGPT ou peça a liberação ao administrador do workspace. Deixe o modelo em branco para usar o padrão da conta. [Autenticação do Codex](https://developers.openai.com/codex/auth/).
 - **OpenAI API**. Cole a chave do projeto, confira o modelo e clique em **Salvar conexão**. A API cobra o uso no projeto associado à chave. Você pode substituir ou remover a chave nessa mesma aba. [Chaves da OpenAI](https://platform.openai.com/api-keys).
-- **Claude**. Para usar a assinatura, rode `claude setup-token` no computador, entre na conta e cole o token. Para usar a API Anthropic, selecione essa forma de acesso e cole a chave. Escolha o modelo e clique em **Salvar configuração**.
+- **Claude**. Para usar a assinatura, clique em **Conectar com o Claude**, entre na conta na página que abre, autorize e cole de volta o código exibido. Para usar a API Anthropic, selecione essa forma de acesso e cole a chave. Escolha o modelo e clique em **Salvar configuração**.
 
 Em qualquer aba, **Testar conexão** faz uma chamada curta ao provedor. Clique em **Usar nas análises** para aplicar sua escolha à equipe. O Codex CLI guarda a sessão no perfil privado do serviço. A OpenAI API guarda a chave criptografada no banco do aplicativo.
 

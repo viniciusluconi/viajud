@@ -440,10 +440,10 @@ def erro_conta_claude(detalhe):
     detalhe = (detalhe or "").strip()
     if re.search(r"credit balance|insufficient.{0,12}(credit|fund)|billing", detalhe, re.I):
         return ("A conta da API da Anthropic usada pelo Viajud está sem créditos. Recarregue os créditos no console "
-                "da Anthropic (Billing) ou use o token da assinatura em Configurações. Detalhe: " + detalhe[-300:])
+                "da Anthropic (Billing) ou conecte a assinatura do Claude em Configurações. Detalhe: " + detalhe[-300:])
     if re.search(r"log ?in|auth|token|401", detalhe, re.I):
-        return ("O Claude Code não está autenticado no servidor. Cole o token da assinatura (claude setup-token) ou a "
-                "chave da API em Configurações. Detalhe: " + detalhe[-300:])
+        return ("O Claude Code não está autenticado no servidor. Conecte a assinatura do Claude (botão em Configurações) ou cole a "
+                "chave da API. Detalhe: " + detalhe[-300:])
     return None
 
 

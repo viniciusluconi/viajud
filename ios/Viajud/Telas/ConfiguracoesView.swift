@@ -1154,7 +1154,6 @@ private struct ConfigClaudeForm: View {
     let dados: ConfigDados
 
     @State private var modo: String
-    @State private var token = ""
     @State private var chaveAPI = ""
     @State private var automatico: Bool
     @State private var modelo: String
@@ -1186,16 +1185,12 @@ private struct ConfigClaudeForm: View {
                     Text("Assinatura do Claude").tag("assinatura")
                     Text("API Anthropic").tag("api")
                 }
-                ConfigCampo(rotulo: "Token da assinatura") {
-                    SecureField("Token da assinatura", text: $token,
-                                prompt: Text(dados.segredos["claude_token"] == true ? "Salvo no servidor" : "Token de acesso"))
-                }
                 ConfigCampo(rotulo: "Chave da API Anthropic") {
                     SecureField("Chave da API Anthropic", text: $chaveAPI,
                                 prompt: Text(dados.segredos["claude_api_key"] == true ? "Salva no servidor" : "sk-ant-…"))
                 }
             } footer: {
-                Text("Gere o token com `claude setup-token`.")
+                Text(dados.segredos["claude_token"] == true ? "Assinatura conectada. Para trocar a conta, use a versão web." : "Para usar a assinatura, conecte a conta do Claude na versão web, em Configurações › IA.")
             }
             .disabled(!dados.admin)
 
@@ -1252,12 +1247,10 @@ private struct ConfigClaudeForm: View {
         retorno = nil
         do {
             var segredos: [String: Any] = [:]
-            if !token.isEmpty { segredos["claude_token"] = token }
             if !chaveAPI.isEmpty { segredos["claude_api_key"] = chaveAPI }
             if !segredos.isEmpty { try await api.salvarSegredosConfig(segredos) }
             try await api.salvarConfiguracoes(["claude_modo": modo, "claude_roteamento": automatico ? "1" : "0",
                                                "claude_modelo": modelo, "claude_esforco": esforco])
-            token = ""
             chaveAPI = ""
             await estado.carregar(api)
             retorno = ConfigRetorno(texto: "Configuração do Claude salva.")

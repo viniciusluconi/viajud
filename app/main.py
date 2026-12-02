@@ -18,7 +18,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import VERSAO, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
+from . import VERSAO, analise, aprendizado, auth, busca, calculo, certificado, chat, claude_oauth, codex, cripto, db, gerador
 from . import indices
 from . import anexos_protocolo, capa, eproc, eproc_renuncia, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
 from .config import (DIAGNOSTICO, ORIGENS_2G, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc,
@@ -47,6 +47,7 @@ PADROES = {
 CONFIG_EDITAVEL = set(PADROES) | {"claude_caminho"} | {f"{s}_url_login" for s in SISTEMAS}
 SEGREDOS = ({f"{s}_{c}" for s in SISTEMAS for c in ("usuario", "senha", "totp")}
             | {"claude_token", "claude_api_key", "openai_api_key"})
+SEGREDOS_DIGITAVEIS = SEGREDOS - {"claude_token"}   # a assinatura do Claude entra só pelo botão (OAuth)
 
 
 def _sistema_da_chave(chave):
@@ -980,6 +981,26 @@ def desconectar_codex(u=Depends(admin)):
         raise HTTPException(409, str(e))
 
 
+@app.post("/api/ia/claude/conectar")
+def conectar_claude(u=Depends(admin)):
+    return claude_oauth.iniciar(u["id"])
+
+
+@app.post("/api/ia/claude/concluir")
+def concluir_claude(dados: dict, u=Depends(admin)):
+    try:
+        claude_oauth.concluir(u["id"], dados.get("tentativa"), dados.get("codigo"))
+    except ValueError as e:
+        _recusa(e)
+    return {"ok": True}
+
+
+@app.post("/api/ia/claude/desconectar")
+def desconectar_claude(u=Depends(admin)):
+    claude_oauth.desconectar()
+    return {"ok": True}
+
+
 @app.post("/api/ia/{provedor}/testar")
 async def testar_ia(provedor: Literal["codex", "openai"], u=Depends(admin)):
     return await openai_ia.testar(provedor)
@@ -990,7 +1011,7 @@ def gravar_segredos(dados: dict, u=Depends(admin)):
     valores = {}
     alterados = set()
     for k, v in (dados or {}).items():
-        if k not in SEGREDOS or v is None:
+        if k not in SEGREDOS_DIGITAVEIS or v is None:
             continue
         v = _chave_openai(v) if k == "openai_api_key" else str(v)
         if not k.endswith("_senha"):
