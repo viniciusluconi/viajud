@@ -491,8 +491,11 @@ function painelNavegacao() {
           <span class="rotulo-nav">${sub.nome}</span>${sub.extra || ''}</button></div>
         <div class="subpainel-menu" role="group" aria-label="${esc(sub.nome)}">${sub.filhos.map(link).join('')}</div></div>`;
     }).join('');
+    // Chat: a seta logo depois do nome e, no lugar dela (à direita), o "+" de nova conversa.
+    const chat = id === 'chat';
+    const nova = chat ? `<a href="#chat/nova" class="acao-nav" title="Nova conversa" aria-label="Nova conversa">${icone('plus')}</a>` : '';
     return `<div class="no-nav" data-grupo-nav="${id}" data-aberto="${abertos.has(id)}">
-      <div class="linha-nav">${expandir(id, titulo)}${item}</div>
+      <div class="linha-nav${chat ? ' seta-junto' : ''}">${expandir(id, titulo)}${item}${nova}</div>
       <div class="subnav" id="submenu-${id}" role="group" aria-label="${titulo}">${itens}</div></div>`;
   }).join('');
 }

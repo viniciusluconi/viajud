@@ -405,8 +405,8 @@ async function renomearConversaChat(c) {
 
 // ------------------------------------------------------------------ menu lateral (conversas recentes do chat geral)
 function submenuChat() {
-  return [{ chave: 'nova', nome: 'Nova conversa' },
-    ...CHAT_RECENTES.lista.slice(0, 8).map(c => ({ chave: String(c.id), nome: c.titulo })),
+  // A nova conversa é o "+" na linha do Chat (painelNavegacao).
+  return [...CHAT_RECENTES.lista.slice(0, 8).map(c => ({ chave: String(c.id), nome: c.titulo })),
     ...(CHAT_RECENTES.lista.length ? [{ chave: 'todas', nome: 'Todas as conversas' }] : [])];
 }
 
@@ -427,7 +427,7 @@ async function carregarRecentesChat() {
   try {
     const r = await GET('/api/chat/conversas', true);
     atualizarRecentesChat(r.conversas);
-  } catch { /* o menu fica só com "Nova conversa" */ }
+  } catch { /* o menu fica só com o "+" de nova conversa */ }
 }
 
 // ------------------------------------------------------------------ resumo do dia (chat geral sem conversa)
