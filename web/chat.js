@@ -113,9 +113,8 @@ function htmlCaixaChat(geral) {
               <input type="file" id="chat-arquivo" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.doc,.odt,.rtf">${icone('plus')}</label>
             <textarea id="chat-texto" rows="1" aria-label="Mensagem para a IA" aria-autocomplete="list" aria-controls="chat-mencoes"
               placeholder="${geral ? 'Pergunte sobre o escritório…' : 'Pergunte sobre o processo…'}"></textarea>
-            <label class="chat-tamanho" title="Tamanho das respostas da IA">${icone('filter-variant')}
-              <select id="chat-tamanho" aria-label="Tamanho das respostas da IA">${TAMANHOS_CHAT.map(([valor, rotulo, dica]) =>
-                `<option value="${valor}" title="${esc(dica)}">${rotulo}</option>`).join('')}</select></label>
+            <button type="button" class="chat-tamanho" id="chat-tamanho" aria-haspopup="menu" aria-expanded="false"
+              title="Tamanho das respostas da IA">${icone('filter-variant')}<span class="chat-tamanho-rotulo"></span>${icone('chevron-down')}</button>
             <button type="submit" class="chat-btn enviar" id="chat-enviar" aria-label="Enviar" title="Enviar (Enter)">${icone('enviar')}</button>
             <button type="button" class="chat-btn parar" id="chat-parar" aria-label="Parar a resposta" title="Parar a resposta" hidden>${icone('parar')}</button>
           </div>
@@ -195,15 +194,31 @@ function ligarChat(painel) {
   $('#chat-form', painel).addEventListener('submit', (e) => { e.preventDefault(); enviarChat(); });
   $('#chat-arquivo', painel).addEventListener('change', (e) => { anexarChat([...e.target.files]); e.target.value = ''; });
   $('#chat-parar', painel).addEventListener('click', pararChat);
+  // Tamanho das respostas: a lista do app (menu de opções, componentes.js), aberta para cima, acima do campo.
   const tamanho = $('#chat-tamanho', painel);
-  tamanho.value = S.eu?.chat_respostas || 'concisa';
-  tamanho.addEventListener('change', async () => {
+  const mostrarTamanho = (valor) => {
+    const [, rotulo] = TAMANHOS_CHAT.find(([v]) => v === valor) || TAMANHOS_CHAT[0];
+    $('.chat-tamanho-rotulo', tamanho).textContent = rotulo;
+    tamanho.setAttribute('aria-label', `Tamanho das respostas da IA: ${rotulo}`);
+  };
+  mostrarTamanho(S.eu?.chat_respostas || 'concisa');
+  const escolherTamanho = async (valor) => {
     const antes = S.eu?.chat_respostas || 'concisa';
+    if (valor === antes) return;
+    mostrarTamanho(valor);
     try {
-      const r = await api('PATCH', '/api/perfil', { chat_respostas: tamanho.value });
+      const r = await api('PATCH', '/api/perfil', { chat_respostas: valor });
       S.eu = { ...S.eu, chat_respostas: r.chat_respostas };
-    } catch (e) { tamanho.value = antes; falha(e); }
-  });
+    } catch (e) { mostrarTamanho(antes); falha(e); }
+  };
+  const abrirTamanhos = (e) => {
+    const atual = S.eu?.chat_respostas || 'concisa';
+    abrirMenuContexto(e, TAMANHOS_CHAT.map(([valor, rotulo, dica]) =>
+      ({ rotulo, dica, marcado: valor === atual, aoClicar: () => escolherTamanho(valor) })),
+    'Tamanho das respostas da IA', { ancora: tamanho, acima: true });
+  };
+  tamanho.addEventListener('click', abrirTamanhos);
+  tamanho.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') abrirTamanhos(e); });
   $('#chat-conversas', painel)?.addEventListener('change', (e) => abrirConversaChat(Number(e.target.value)));
   const listaMencoes = $('#chat-mencoes', painel);
   listaMencoes.addEventListener('mousedown', (e) => e.preventDefault());      // o foco fica no campo

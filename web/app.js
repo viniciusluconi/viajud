@@ -80,12 +80,8 @@ function nomeJuizo(texto, sistema) {
   const uf = (SISTEMAS_INFO[sistema]?.tribunal || '').slice(-2);
   return uf && !/\/[A-Z]{2}$/.test(nome) ? `${nome}/${uf}` : nome;
 }
-// Intimações › Todas: as listas de todos os sistemas juntas. Não é um sistema: cada intimação continua com o seu
-// (e as regras dele: situação, prazo, protocolo); "todas" só escolhe o que a mesa mostra.
-const TODAS = 'todas';
-NOME_SIS[TODAS] = 'todos os tribunais';
-ROTULO_SIS[TODAS] = 'Todas';
-const visaoDaMesa = (v) => v === TODAS || MESAS.includes(v);
+// A mesa mostra sempre um tribunal (sistema) por vez: não há lista com todos juntos.
+const visaoDaMesa = (v) => MESAS.includes(v);
 // Tribunais, na ordem do menu. O tribunal é um item; com mais de um sistema (o TJPR), cada sistema vira subitem —
 // no menu Intimações.
 const TRIBUNAIS = [...new Set(MESAS.map(s => SISTEMAS_INFO[s].tribunal))].map(nome =>
@@ -105,7 +101,7 @@ const PAGINAS = { ...MODULOS, perfil: ['Meu perfil', 'account-circle-outline', p
 const SUBMENUS = {
   // Chat: nova conversa e as conversas recentes do chat geral (chat.js atualiza a lista).
   chat: () => (typeof submenuChat === 'function' ? submenuChat() : []),
-  // Sem "Todas": o próprio item Intimações abre a lista de todos os tribunais (com a contagem total).
+  // Um item por tribunal. O próprio item Intimações não abre página: só expande e recolhe os tribunais.
   intimacoes: () => [...TRIBUNAIS.map(({ chave, nome, sistemas }) => {
       const item = (s, rotulo) => ({ chave: s, nome: rotulo, extra: `<span class="cont" id="cont-${s}"></span>` });
       if (sistemas.length === 1) return item(sistemas[0], nome);          // um sistema só: o item é o tribunal
@@ -205,7 +201,7 @@ function quando(s) {
   const rotulo = dia === hoje ? 'hoje' : `${data}/${mes}${ano !== hoje.slice(0, 4) ? '/' + ano : ''}`;
   return `${rotulo} às ${hora}`;
 }
-// Horário que ainda vai chegar (a próxima atualização automática): "às 14:30", "amanhã às 06:00".
+// Horário que ainda vai chegar (a nova tentativa de login): "às 14:30", "amanhã às 06:00".
 function quandoProxima(s) {
   const instante = instanteApp(s);
   if (!instante) return '';
@@ -273,7 +269,7 @@ async function baixarPost(url, corpo, nomePadrao) {
 // Lucide desenha cada um. "loading" é o loader-circle girando (o Spinner do shadcn).
 function icone(nome) {
   const svg = { 'seta-pequena': 'chevron-right', 'janela-minimizar': 'minus', 'janela-fechar': 'close' }[nome] || nome;
-  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-cfg1#${svg}"></use></svg>`;
+  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-cfg2#${svg}"></use></svg>`;
 }
 
 function botaoFechar(rotulo, atributos = 'data-fechar') {
@@ -501,9 +497,10 @@ function painelNavegacao() {
   const expandir = (chave, rotulo) => `<button type="button" class="expandir" data-expandir="${chave}" tabindex="-1"
       aria-label="${abertos.has(chave) ? 'Recolher' : 'Expandir'} ${esc(rotulo)}">${icone('seta-pequena')}</button>`;
   return Object.entries(MODULOS).map(([id, [titulo, simbolo]]) => {
-    const intimacoes = id === 'intimacoes';
-    const item = `<a href="#${intimacoes ? `${id}/${TODAS}` : id}" data-p="${id}" class="item-nav" title="${titulo}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span>${
-      intimacoes ? `<span class="cont" id="cont-${TODAS}"></span>` : ''}</a>`;
+    // Intimações não abre página: o item é um botão que expande e recolhe a lista de tribunais.
+    const item = id === 'intimacoes'
+      ? `<button type="button" data-p="${id}" data-grupo="${id}" class="item-nav" title="${titulo}" aria-expanded="${abertos.has(id)}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span></button>`
+      : `<a href="#${id}" data-p="${id}" class="item-nav" title="${titulo}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span></a>`;
     if (!SUBMENUS[id]) return `<div class="no-nav"><div class="linha-nav">${item}</div></div>`;
     const link = ({ chave, nome, extra = '' }) =>
       `<div class="linha-nav"><a href="#${id}/${chave}" data-sub="${chave}" class="item-nav"><span class="rotulo-nav">${esc(nome)}</span>${extra}</a></div>`;
@@ -525,6 +522,21 @@ function painelNavegacao() {
   }).join('');
 }
 
+// O painel está recolhido aos ícones (janela larga com o painel recolhido, ou estreita com ele fechado).
+function painelSoIcones() {
+  const corpo = $('.corpo-janela');
+  return !!corpo && (PAINEL_SOBREPOSTO.matches ? !corpo.classList.contains('painel-aberto') : corpo.classList.contains('painel-recolhido'));
+}
+
+function mostrarPainelInteiro() {
+  const corpo = $('.corpo-janela');
+  if (PAINEL_SOBREPOSTO.matches) corpo.classList.add('painel-aberto');
+  else {
+    corpo.classList.remove('painel-recolhido');
+    localStorage.setItem('viajud_nav_recolhido', '');
+  }
+}
+
 function alternarGrupoNav(no, abrir = no.dataset.aberto !== 'true') {
   // Abrir Intimações abre também os tribunais com mais de um sistema (subitens de subitens).
   if (abrir && no?.dataset.grupoNav === 'intimacoes') $$('.grupo-menu', no).forEach(g => alternarGrupoNav(g, true));
@@ -541,7 +553,14 @@ document.addEventListener('click', (e) => {
   const grupo = !seta && e.target.closest('.painel-nav [data-grupo]');
   if (seta || grupo) {
     e.preventDefault();
-    alternarGrupoNav((seta || grupo).closest('[data-grupo-nav]'));
+    const no = (seta || grupo).closest('[data-grupo-nav]');
+    // Painel só com ícones: o item Intimações (que não abre página) mostra o painel inteiro, com os tribunais.
+    if (grupo && grupo.dataset.p && painelSoIcones()) {
+      mostrarPainelInteiro();
+      alternarGrupoNav(no, true);
+      return;
+    }
+    alternarGrupoNav(no);
     return;
   }
   // Janela estreita: o painel aberto cobre o cabeçalho (e o botão que o abriu); um clique fora dele o fecha.
@@ -611,14 +630,15 @@ function opcoesDoItemNav(alvo) {
   if (modulo) {
     const id = modulo.dataset.p;
     const [nome] = MODULOS[id];
-    const itens = [{ titulo: nome }, ...opcoesDeLink(modulo.getAttribute('href'), nome)];
+    // Intimações não tem página própria: sem abrir nem copiar o link.
+    const itens = [{ titulo: nome }, ...(modulo.hasAttribute('href') ? opcoesDeLink(modulo.getAttribute('href'), nome) : [])];
     const no = modulo.closest('[data-grupo-nav]');
     if (id === 'chat') {
       itens.push('-', { rotulo: 'Nova conversa', icone: 'plus', aoClicar: () => { location.hash = '#chat/nova'; } },
         { rotulo: 'Todas as conversas', icone: 'chat', aoClicar: () => { location.hash = '#chat/todas'; } });
     } else if (id === 'intimacoes') {
-      itens.push('-', { rotulo: 'Atualizar todas as listas', icone: 'refresh-circle', aoClicar: () => atualizarListas(TODAS) },
-        { rotulo: 'Configurar acesso aos tribunais', icone: 'cog-outline', aoClicar: () => { location.hash = '#configuracoes/tribunais'; } });
+      // Sem "atualizar todas": cada tribunal é atualizado pelo próprio item, um de cada vez.
+      itens.push({ rotulo: 'Configurar acesso aos tribunais', icone: 'cog-outline', aoClicar: () => { location.hash = '#configuracoes/tribunais'; } });
     } else if (id === 'aprendizado') {
       itens.push('-', { rotulo: 'Nova regra', icone: 'bookmark-plus-outline', aoClicar: async () => {
         location.hash = '#aprendizado';
@@ -657,8 +677,8 @@ function opcoesDoItemNav(alvo) {
     const no = grupo.closest('[data-grupo-nav]');
     const t = TRIBUNAIS.find(x => x.chave === grupo.dataset.grupo);
     return [{ titulo: t?.nome || grupo.textContent.trim() }, ...opcoesDeGrupo(no, t?.nome || ''),
-      ...(t ? ['-', ...t.sistemas.map(s => ({ rotulo: `Abrir ${SISTEMA_CURTO[s]}`, icone: 'arrow-right', aoClicar: () => { location.hash = `#intimacoes/${s}`; } })),
-        { rotulo: 'Atualizar as listas', icone: 'refresh-circle', aoClicar: async () => { for (const s of t.sistemas) await atualizarListas(s); } }] : [])];
+      // Sem "atualizar as listas" do tribunal inteiro: cada sistema é atualizado pelo próprio item.
+      ...(t ? ['-', ...t.sistemas.map(s => ({ rotulo: `Abrir ${SISTEMA_CURTO[s]}`, icone: 'arrow-right', aoClicar: () => { location.hash = `#intimacoes/${s}`; } }))] : [])];
   }
   return [];
 }
@@ -690,9 +710,12 @@ function trilhaEndereco() {
   // Sem a seção no endereço, a página abre a última usada (o tribunal da mesa, a área das configurações).
   if (!area && pagina === p) area = { intimacoes: S.sistema, configuracoes: S.abaConfig }[p];
   const [nome, simbolo] = PAGINAS[pagina];
-  const trilha = [{ nome, href: '#' + pagina, simbolo }];
+  // Intimações não tem página própria (só os tribunais): sem endereço na trilha.
+  const trilha = [{ nome, href: pagina === 'intimacoes' ? undefined : '#' + pagina, simbolo }];
   if (p === 'processo') {
     const numero = $('.proc-numero h1')?.textContent.trim();
+    // Acima do processo, a lista do tribunal de onde ele veio (Alt + seta para cima volta a ela).
+    if (visaoDaMesa(S.sistema)) trilha.push({ nome: ROTULO_SIS[S.sistema], href: `#intimacoes/${S.sistema}` });
     trilha.push({ nome: numero ? 'Processo ' + numero : 'Processo', href: location.hash, simbolo: 'file-document-edit-outline' });
   } else if (area && (SUBMENUS[pagina] || pagina === 'configuracoes')) {
     for (const sub of SUBMENUS[pagina]?.() || []) {
@@ -830,7 +853,8 @@ function tituloPagina(titulo, descricao = '', acao = '') {
 }
 
 // Trecho clicável do caminho no título da página; o último trecho (a tela aberta) fica como texto.
-const migalha = (nome, href) => `<a class="migalha" href="${esc(href)}">${esc(nome)}</a>`;
+// Sem endereço (Intimações, que não tem página própria), a migalha é só o nome.
+const migalha = (nome, href) => href ? `<a class="migalha" href="${esc(href)}">${esc(nome)}</a>` : `<span class="migalha">${esc(nome)}</span>`;
 
 // O painel pode ser compartilhado por abas que consultam fontes diferentes (a fila).
 function abas(id, rotulo, opcoes, ativa, painelComum = '') {
@@ -901,33 +925,12 @@ async function iniciar() {
   montarCasca();
   rota();
   if (typeof carregarRecentesChat === 'function') carregarRecentesChat();      // conversas recentes no menu
-  pedirAtualizacaoAuto();          // app aberto, recarregado ou logo depois do login: a lista do tribunal em dia
 }
 
-// ------------------------------------------------------- atualização automática
-// O servidor relê as listas de tempos em tempos (Configurações › Tribunais). A tela pede também uma leitura quando o
-// app é aberto ou recarregado, quando a aba volta ao primeiro plano (ou a janela recebe o foco), quando a conexão volta
-// e quando a página é fechada — assim a próxima abertura já encontra a lista em dia. O servidor não relê o que acabou
-// de ser lido, espera o navegador terminar outro trabalho e nunca tenta com o login suspenso (agenda.pedir).
-const INTERVALO_PEDIDO_MS = 60000;
-let ultimoPedidoAuto = 0, ultimaVolta = 0, ocultoDesde = 0, semFocoDesde = 0;
-
-function pedirAtualizacaoAuto(saindo = false) {
-  if (!S.eu) return;
-  const agora = Date.now();
-  if (!saindo && agora - ultimoPedidoAuto < INTERVALO_PEDIDO_MS) return;
-  ultimoPedidoAuto = agora;
-  const op = { method: 'POST', credentials: 'same-origin', headers: { 'X-VIAJUD': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ automatico: true }) };
-  if (saindo) {
-    // keepalive: o pedido segue mesmo com a página fechando (o sendBeacon não leva o cabeçalho X-VIAJUD).
-    try { fetch('/api/fila/atualizar', { ...op, keepalive: true }).catch(() => {}); } catch { /* página já fechada */ }
-    return;
-  }
-  fetch('/api/fila/atualizar', op).then((r) => (r.ok ? r.json() : null)).then((r) => {
-    if (r?.iniciados?.length) setTimeout(recarregarTelaAtual, 800);
-  }).catch(() => { /* sem conexão: o evento "online" pede de novo */ });
-}
+// ------------------------------------------------------- volta à página
+// A lista só é relida no tribunal quando alguém pede, tribunal por tribunal (botão "Atualizar lista" ou o menu do
+// item no painel). Ao voltar para a página, a tela só mostra de novo o que o servidor já tem (sem ir ao tribunal).
+let ultimaVolta = 0, ocultoDesde = 0, semFocoDesde = 0;
 
 // Os dados da tela aberta de novo (a lista de intimações), sem redesenhar o resto.
 function recarregarTelaAtual() {
@@ -938,7 +941,6 @@ function recarregarTelaAtual() {
 function voltouParaPagina() {
   if (!S.eu || Date.now() - ultimaVolta < 3000) return;      // foco e visibilidade chegam juntos
   ultimaVolta = Date.now();
-  pedirAtualizacaoAuto();
   recarregarTelaAtual();
 }
 
@@ -951,7 +953,6 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) voltouParaPagina()
 window.addEventListener('blur', () => { semFocoDesde = Date.now(); });
 window.addEventListener('focus', () => { if (semFocoDesde && Date.now() - semFocoDesde > 5000) voltouParaPagina(); });
 window.addEventListener('online', voltouParaPagina);
-window.addEventListener('pagehide', () => pedirAtualizacaoAuto(true));   // fechar, recarregar ou sair do app
 
 function telaEntrada(modo) {
   S.eu = null;
@@ -1175,8 +1176,6 @@ function dataPrazo(valor, destacar) {
 const SITUACOES = porSistema(x => x.software === 'projudi'
   ? [['ciencia', 'Aguardando ciência'], ['cumprimento', 'Aguardando cumprimento']]
   : [['ciencia', 'Pendentes de citação/intimação'], ['cumprimento', 'Com prazo em aberto']]);
-// Em "Todas", os nomes comuns aos dois sistemas.
-SITUACOES[TODAS] = [['ciencia', 'Aguardando abertura'], ['cumprimento', 'Aguardando cumprimento']];
 function situacaoDe(it, i) {
   if (ehEproc(i?.sistema || S.sistema)) return it.situacao === 'ciencia' ? 'ciencia' : 'cumprimento';
   return it.situacao === 'cumprimento' || i?.prazo_correndo ? 'cumprimento' : 'ciencia';
@@ -1382,7 +1381,7 @@ function recarregarMesa() {
 }
 
 function paginaIntimacoes() {
-  $('#principal').innerHTML = `<div class="titulo-pagina titulo-mesa"><div><h1>${migalha('Intimações', '#intimacoes')}<span class="secao-titulo" id="secao-mesa">${esc(ROTULO_SIS[S.sistema])}</span></h1>
+  $('#principal').innerHTML = `<div class="titulo-pagina titulo-mesa"><div><h1>${migalha('Intimações')}<span class="secao-titulo" id="secao-mesa">${esc(ROTULO_SIS[S.sistema])}</span></h1>
       <div class="estado-lista" id="estado-lista" role="status"></div></div>
       <button class="btn primario" id="btn-atualizar">${icone('refresh-circle')}<span>Atualizar<span class="sufixo-atualizar"> lista</span></span></button></div>
     <div class="painel-abas mesa" id="painel-fila" role="region" aria-label="Intimações · ${ROTULO_SIS[S.sistema]}">
@@ -1430,7 +1429,7 @@ function paginaIntimacoes() {
     renderFila();
     $('#busca').focus();
   };
-  $('#btn-atualizar').onclick = atualizarListas;
+  $('#btn-atualizar').onclick = () => atualizarListas(S.sistema);
   $('#estado-lista').onclick = (e) => {
     if (e.target.closest('[data-recarregar]')) carregarFila();
   };
@@ -1509,63 +1508,20 @@ function agendar() {
   }, rapido ? 2500 : 20000);
 }
 
-// Em "Todas", os sistemas com o acesso cadastrado (os outros não têm lista para atualizar).
-const sistemasConectados = () => SISTEMAS.filter(s => S.listas[s]?.navegador?.configurado);
-
+// Relê no tribunal a lista de um tribunal só (o aberto na mesa ou o escolhido no painel). Os outros tribunais
+// continuam como estão: cada um é atualizado quando alguém pede, no próprio item.
 async function atualizarListas(sistema = S.sistema) {
+  sistema = SISTEMAS_INFO[sistema]?.grupo || sistema;        // 2º grau: a lista é a do tribunal de 1º grau
+  if (!SISTEMAS_INFO[sistema]) return;
   try {
-    if (sistema === TODAS) {
-      const alvos = sistemasConectados();
-      if (!alvos.length) { aviso('Nenhum tribunal conectado. Cadastre o acesso em Configurações › Tribunais.'); return; }
-      const r = await POST('/api/fila/atualizar', { sistemas: alvos });
-      aviso(r.iniciados.length ? `Atualizando ${r.iniciados.length === 1 ? 'a lista do ' + ROTULO_SIS[r.iniciados[0]]
-        : r.iniciados.length + ' listas'}…` : 'As listas já estão sendo atualizadas.');
-    } else {
-      const r = await POST('/api/fila/atualizar', { sistemas: origensDaMesa(sistema) });
-      if (r.iniciados.length) aviso(`Atualizando a lista do ${NOME_SIS[sistema]}…`);
-      else aviso('A lista já está sendo atualizada.');
-    }
+    const r = await POST('/api/fila/atualizar', { sistemas: origensDaMesa(sistema) });
+    if (r.iniciados.length) aviso(`Atualizando a lista do ${NOME_SIS[sistema]}…`);
+    else aviso('A lista já está sendo atualizada.');
     if (S.pagina === 'intimacoes') setTimeout(() => carregarFila(true), 800);
   } catch (e) { falha(e); }
 }
 
-// Estado das listas em "Todas": uma linha só, com o que está em andamento, os erros e quando cada uma foi lida.
-function estadoDeTodas() {
-  const conectados = sistemasConectados();
-  let estado;
-  if (S.carregandoFila) estado = icone('loading') + '<span>Carregando as listas…</span>';
-  else if (S.erroFila) estado = `<span class="erro-txt">${esc(S.erroFila)}</span><button class="link" data-recarregar>Tentar novamente</button>`;
-  else if (!conectados.length) estado = '<span>Nenhum tribunal conectado. <a href="#configuracoes/tribunais">Cadastrar acesso</a></span>';
-  else {
-    const atualizando = conectados.filter(s => S.listas[s].atualizando);
-    // Login parado por recusa (senha, código, CAPTCHA): só o escritório resolve, em Configurações › Tribunais.
-    const parados = conectados.filter(s => !atualizando.includes(s) && S.listas[s].navegador?.suspenso);
-    const erros = conectados.filter(s => !atualizando.includes(s) && !parados.includes(s) && S.listas[s].mensagem === 'erro');
-    const partes = [];
-    if (atualizando.length) partes.push(`${icone('loading')}<span>Atualizando: ${atualizando.map(s => esc(ROTULO_SIS[s])).join(', ')}</span>`);
-    if (parados.length) partes.push(`<span class="erro-txt">O login precisa de atenção: ${parados.map(s =>
-      `<a href="#configuracoes/${s}">${esc(ROTULO_SIS[s])}</a>`).join(', ')}</span>`);
-    if (erros.length) partes.push(`<span class="erro-txt">Não foi possível atualizar: ${erros.map(s => esc(ROTULO_SIS[s])).join(', ')}</span>`);
-    const lidas = conectados.filter(s => !atualizando.includes(s) && !erros.includes(s) && !parados.includes(s) && S.listas[s].atualizado_em);
-    if (lidas.length) partes.push(`<span>${lidas.map(s => `${esc(ROTULO_SIS[s])} ${esc(quando(S.listas[s].atualizado_em))}`).join(' · ')}</span>`);
-    const proximas = conectados.map(s => S.listas[s].auto?.proxima_auto).filter(Boolean).sort((a, b) => instanteApp(a) - instanteApp(b));
-    if (proximas.length && !atualizando.length) partes.push(`<span class="muted">Próxima atualização automática ${esc(quandoProxima(proximas[0]))}</span>`);
-    estado = partes.join('') || '<span>As listas ainda não foram carregadas. Clique em “Atualizar lista”.</span>';
-  }
-  const ocupado = S.carregandoFila || conectados.some(s => S.listas[s].atualizando);
-  return { estado, ocupado, nav: { configurado: conectados.length > 0 } };
-}
-
-// Complemento da linha de estado da lista: quando vem a próxima atualização automática.
-function textoAuto(l) {
-  const a = l?.auto;
-  if (!a || a.motivo === 'sem_cadastro' || a.motivo === 'login_suspenso') return '';
-  if (a.motivo === 'desligada') return ' · atualização automática desligada';
-  return a.proxima_auto ? ` · próxima atualização automática ${quandoProxima(a.proxima_auto)}` : '';
-}
-
 function estadoDaLista() {
-  if (S.sistema === TODAS) return estadoDeTodas();
   const l = S.listas[S.sistema] || {};
   const nav = l.navegador || {};
   const nome = NOME_SIS[S.sistema];
@@ -1575,9 +1531,8 @@ function estadoDaLista() {
   else if (!nav.configurado) estado = `<span>O acesso ao ${nome} ainda não foi cadastrado. <a href="#configuracoes/${S.sistema}">Cadastrar acesso</a></span>`;
   else if (l.atualizando) estado = `${icone('loading')}<span>Atualizando a lista do ${nome}… ${esc(limparProgresso(nav.mensagem))}</span>`;
   else if (nav.suspenso) estado = `<span class="erro-txt">${esc(nav.suspenso.mensagem)}</span><a href="#configuracoes/${S.sistema}">Ver o acesso ao ${nome}</a>`;
-  else if (l.mensagem === 'erro') estado = `<span class="erro-txt">Não foi possível atualizar a lista: ${esc((l.avisos || [])[0] || 'tente de novo.')}</span>${
-    l.auto?.proxima_auto ? `<span class="muted">Nova tentativa automática ${esc(quandoProxima(l.auto.proxima_auto))}</span>` : ''}`;
-  else if (l.atualizado_em) estado = `<span>Lista do ${nome} atualizada ${esc(quando(l.atualizado_em))}${esc(textoAuto(l))}</span>`;
+  else if (l.mensagem === 'erro') estado = `<span class="erro-txt">Não foi possível atualizar a lista: ${esc((l.avisos || [])[0] || 'tente de novo.')}</span>`;
+  else if (l.atualizado_em) estado = `<span>Lista do ${nome} atualizada ${esc(quando(l.atualizado_em))}</span>`;
   else estado = '<span>A lista ainda não foi carregada. Clique em “Atualizar lista”.</span>';
   if (l.avisos?.length && l.mensagem !== 'erro') estado += `<details class="alertas-lista"><summary>${l.avisos.length} ${l.avisos.length === 1 ? 'aviso' : 'avisos'}</summary>${listaHtml(l.avisos)}</details>`;
   return { estado, ocupado: S.carregandoFila || l.atualizando, nav };
@@ -1599,11 +1554,6 @@ function renderFila() {
     if (!el) continue;
     const totais = t.sistemas.flatMap(origensDaMesa).map(s => S.listas[s]?.total).filter(n => n != null);
     el.textContent = totais.length ? totais.reduce((a, b) => a + b, 0) : '';
-  }
-  const todas = $(`#cont-${TODAS}`);
-  if (todas) {
-    const totais = SISTEMAS.map(s => S.listas[s]?.total).filter(n => n != null);
-    todas.textContent = totais.length ? totais.reduce((a, b) => a + b, 0) : '';
   }
   const { estado, ocupado, nav } = estadoDaLista();
   const faixa = $('#estado-lista');
@@ -1639,8 +1589,7 @@ function renderFila() {
   $('.paginador').hidden = total <= 25 && !S.porPagina;
   const selVis = vis.map((l) => l.i).filter(selecionavel);
   const todos = selVis.length > 0 && selVis.every((i) => S.sel.has(i.id));
-  // eproc: a coluna aparece quando a lista de pendentes informa a data limite da ciência. Em "Todas", quando
-  // alguma linha é do Projudi ou traz essa data.
+  // eproc: a coluna aparece quando a lista de pendentes informa a data limite da ciência.
   const ciencia = S.situacao === 'ciencia' && (S.sistema === 'projudi'
     || vis.some((l) => l.i.sistema === 'projudi' || l.it.ultimo_dia_ciencia));
   const focoAnterior = document.activeElement;
@@ -1659,7 +1608,7 @@ function renderFila() {
   const linhaFoco = focoAnterior?.closest('#tbody tr')?.dataset.linha;
   if (!vis.some(l => l.chave === S.acoesAbertas)) S.acoesAbertas = null;
   const tbody = $('#tbody');
-  // Cada linha com as regras do próprio sistema (em "Todas", as linhas são de sistemas diferentes).
+  // Cada linha com as regras do próprio sistema.
   const conteudo = vis.map((l, indice) => linhaFila(l, l.i.sistema === 'projudi', indice, ciencia)).join('');
   if (tbody.ultimoConteudo !== conteudo) {
     tbody.innerHTML = conteudo;
@@ -1724,7 +1673,7 @@ function linhaFila(l, proj, indice, ciencia = proj) {
   const meu = i.bloqueado_por === S.eu.id;
   const outro = i.bloqueado_por && !meu;
   const marcado = S.sel.has(i.id);
-  const tags = `${((SEGUNDO_GRAU_PUBLICADO && SISTEMAS_INFO[i.sistema]?.grau === 2) || it.grau === 2) ? '<span class="tag tag-grau">2º Grau</span>' : ''}${S.sistema === TODAS ? `<span class="tag azul tag-sistema">${esc(ROTULO_SIS[i.sistema] || i.sistema)}</span>` : ''}${i.prazo_correndo ? '<span class="tag erro" title="O sistema abriu a intimação e o protocolo não terminou">Prazo correndo</span>' : ''}${i.nova_intimacao ? '<span class="tag">Nova intimação</span>' : ''}`;
+  const tags = `${((SEGUNDO_GRAU_PUBLICADO && SISTEMAS_INFO[i.sistema]?.grau === 2) || it.grau === 2) ? '<span class="tag tag-grau">2º Grau</span>' : ''}${i.prazo_correndo ? '<span class="tag erro" title="O sistema abriu a intimação e o protocolo não terminou">Prazo correndo</span>' : ''}${i.nova_intimacao ? '<span class="tag">Nova intimação</span>' : ''}`;
   const prazoAtivo = i.presente && (!proj || (!i.protocolo && (ato === undefined ? i.estado_renuncia : ato?.estado) !== 'cumprido'));
   const envio = soData(it.data_envio);
   const inicio = soData(it.inicio_prazo);
@@ -1892,8 +1841,8 @@ function renderBarraSel() {
   }
   const selecionados = S.itens.filter(i => S.sel.has(i.id));
   const comArquivos = selecionados.filter(i => i.arquivos.length).length;
-  // Projudi e eproc protocolam por caminhos diferentes: numa seleção com os dois (em "Todas"), um botão para cada,
-  // cada um com os processos do seu sistema. Com um sistema só, o botão de sempre.
+  // Projudi e eproc protocolam por caminhos diferentes: numa seleção com os dois, um botão para cada, cada um com os
+  // processos do seu sistema. Com um sistema só (o caso da mesa, que mostra um tribunal por vez), o botão de sempre.
   const prontos = selecionados.filter(podeProtocolar);
   const deProjudi = prontos.filter(i => !ehEproc(i.sistema)).length;
   const deEproc = prontos.filter(i => ehEproc(i.sistema)).length;
@@ -2441,7 +2390,7 @@ function renderProcesso(d) {
   const raiz = $('#pagina-processo');
   if (!raiz) return;
   S.dadosProcesso = d;
-  if (S.sistema !== d.sistema && S.sistema !== TODAS) {   // a mesa volta no sistema deste processo (ou em "Todas")
+  if (S.sistema !== d.sistema) {                          // a mesa volta no sistema deste processo
     S.sistema = d.sistema;
     localStorage.setItem('viajud_sistema', d.sistema);
     S.sel.clear();
@@ -3306,8 +3255,7 @@ function painelTribunais(c) {
       <span class="bloco-texto"><strong>${esc(rotulo)}</strong><small><span class="ponto ${ponto}"></span>${esc(resumoAcesso(ponto, txt))}</small></span>
       ${icone('chevron-right')}</a>`;
   }).join('');
-  return `<h2 class="titulo-grupo-config">Acesso aos tribunais</h2><div class="blocos-config">${blocos}</div>
-    <h2 class="titulo-grupo-config">Intimações</h2><div class="blocos-config">${blocoAtualizacao(c)}</div>`;
+  return `<h2 class="titulo-grupo-config">Acesso aos tribunais</h2><div class="blocos-config">${blocos}</div>`;
 }
 
 // Situação do acesso em poucas palavras, para o bloco.
@@ -3319,42 +3267,6 @@ function resumoAcesso(ponto, txt) {
   if (txt.startsWith('Último acesso')) return 'Cadastrado';
   if (txt.startsWith('Login em pausa')) return 'Login em pausa';
   return ponto === 'erro' ? 'Precisa de atenção' : txt;
-}
-
-// Atualização automática das listas (app/agenda.py): bloco com o resumo; os valores mudam no modal.
-function resumoAtualizacao(k) {
-  const min = Number(k.lista_auto_min) || 0;
-  if (!min) return 'Desligada';
-  const dia = !k.lista_auto_inicio || k.lista_auto_inicio === k.lista_auto_fim;
-  return `A cada ${min} min · ${dia ? 'o dia todo' : `${k.lista_auto_inicio} às ${k.lista_auto_fim}`}`;
-}
-
-function blocoAtualizacao(c) {
-  const k = c.config;
-  const conteudo = `<span class="bloco-icone">${icone('refresh-circle')}</span>
-      <span class="bloco-texto"><strong>Atualização automática</strong><small id="resumo-atualizacao">${esc(resumoAtualizacao(k))}</small></span>`;
-  return c.admin
-    ? `<button type="button" class="bloco-config" data-cfg-acao="atualizacao" aria-haspopup="dialog">${conteudo}${icone('chevron-right')}</button>`
-    : `<div class="bloco-config estatico" title="Só o administrador altera.">${conteudo}</div>`;
-}
-
-async function editarAtualizacao() {
-  const k = S.config.config;
-  const campos = `${campo('A cada (minutos)', `<input type="number" name="lista_auto_min" min="0" max="240" step="5" required value="${esc(k.lista_auto_min)}">`, 'De 10 a 240. Use 0 para desligar.')}
-    <div class="grade c2">
-      ${campo('A partir de', `<input type="time" name="lista_auto_inicio" required value="${esc(k.lista_auto_inicio)}">`)}
-      ${campo('Até', `<input type="time" name="lista_auto_fim" required value="${esc(k.lista_auto_fim)}">`)}
-    </div><p class="ajuda">Com os dois horários iguais, vale o dia todo.</p>`;
-  const valores = await dialogo({
-    titulo: 'Atualização automática das intimações', botao: 'Salvar', campos,
-    mensagem: 'O sistema relê sozinho as listas dos tribunais conectados nesse intervalo, e também quando alguém abre ou volta para o Viajud. Depois de uma falha do tribunal, tenta de novo em 2, 5, 10 e 20 minutos; com o login recusado, não tenta sozinho, para não bloquear a conta.',
-    enviar: v => POST('/api/config', v),
-  });
-  if (!valores) return;
-  Object.assign(S.config.config, valores);
-  const resumo = $('#resumo-atualizacao');
-  if (resumo) resumo.textContent = resumoAtualizacao(S.config.config);
-  aviso(valores.lista_auto_min === '0' ? 'Atualização automática desligada.' : 'Atualização automática salva.', 'ok');
 }
 
 const trilhaTribunais = `<nav class="trilha" aria-label="Navegação"><a href="#configuracoes/tribunais">${icone('arrow-left')}Voltar aos tribunais</a></nav>`;
@@ -3557,8 +3469,6 @@ async function acaoConfig(e) {
     } else if (acao === 'salvar-geral') {
       await POST('/api/config', coletarCampos(ac.closest('.cartao'), '[data-cfg]', 'cfg'));
       aviso('Configurações salvas.', 'ok');
-    } else if (acao === 'atualizacao') {
-      await editarAtualizacao();
     }
   } catch (err) { falha(err); }
 }

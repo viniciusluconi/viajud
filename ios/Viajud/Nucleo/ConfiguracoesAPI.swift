@@ -172,16 +172,6 @@ struct ConfigDados {
         return ponto == .erro ? "Precisa de atenção" : texto
     }
 
-    /// Atualização automática das listas (web/app.js: resumoAtualizacao).
-    var resumoAtualizacao: String {
-        let minutos = Int(valor("lista_auto_min")) ?? 0
-        if minutos == 0 { return "Desligada" }
-        let inicio = valor("lista_auto_inicio")
-        let fim = valor("lista_auto_fim")
-        let diaTodo = inicio.isEmpty || inicio == fim
-        return "A cada \(minutos) min · " + (diaTodo ? "o dia todo" : "\(inicio) às \(fim)")
-    }
-
     /// Situação de cada provedor de IA (web/ia.js: conexaoClaude, mostrarDevice, botoes).
     func statusIA(_ p: String) -> (ponto: ConfigPonto, texto: String) {
         switch p {

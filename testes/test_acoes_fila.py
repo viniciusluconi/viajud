@@ -303,7 +303,8 @@ def main_teste():
         expect(c.locator(".resp-col")).to_contain_text("Admin")
         expect(c.locator("[data-mais], [data-acao]")).to_have_count(0)
 
-        pag.locator('[data-p=intimacoes]').click()   # o sistema é escolhido na lista suspensa do menu
+        # O sistema é escolhido no painel: Intimações já está expandido na mesa (o item não abre página).
+        expect(pag.locator('[data-p=intimacoes]')).to_have_attribute("aria-expanded", "true")
         pag.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()   # TJPR › Eproc (subitem)
         pag.locator('#submenu-intimacoes [data-sub=eproc]').click()
         pag.locator("#situacao-lista").get_by_label("Com prazo em aberto").check()

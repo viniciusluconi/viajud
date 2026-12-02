@@ -40,7 +40,7 @@ struct ConfiguracoesView: View {
                 NavigationLink {
                     ConfigTribunaisView(estado: estado)
                 } label: {
-                    ConfigItemArea(titulo: "Tribunais", detalhe: "Acesso aos tribunais, certificado do Projudi e atualização automática.",
+                    ConfigItemArea(titulo: "Tribunais", detalhe: "Acesso aos tribunais e certificado do Projudi.",
                                    icone: "building.columns")
                 }
                 .accessibilityIdentifier("config-tribunais")
@@ -312,38 +312,10 @@ private struct ConfigTribunaisView: View {
                 } header: {
                     Text("Acesso aos tribunais")
                 }
-
-                Section {
-                    if d.admin {
-                        NavigationLink {
-                            ConfigAtualizacaoView(estado: estado)
-                        } label: {
-                            rotuloAtualizacao(d)
-                        }
-                        .accessibilityIdentifier("config-atualizacao")
-                    } else {
-                        rotuloAtualizacao(d)
-                    }
-                } header: {
-                    Text("Intimações")
-                } footer: {
-                    if !d.admin { Text("Só o administrador altera.") }
-                }
             }
             .refreshable { await estado.carregar(app.api) }
         }
         .navigationTitle("Tribunais")
-    }
-
-    private func rotuloAtualizacao(_ d: ConfigDados) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Atualização automática")
-                Text(d.resumoAtualizacao).font(.caption).foregroundStyle(.secondary)
-            }
-        } icon: {
-            Image(systemName: "arrow.clockwise.circle")
-        }
     }
 }
 
@@ -721,121 +693,6 @@ private struct ConfigTribunalForm: View {
             try await api.removerCertificadoEquipe()
             await estado.carregar(api)
             aviso = "Certificado removido."
-        } catch {
-            aviso = error.localizedDescription
-        }
-    }
-}
-
-// MARK: - Atualização automática
-
-private struct ConfigAtualizacaoView: View {
-    let estado: ConfigEstado
-
-    var body: some View {
-        ConfigCarregado(estado: estado) { d in
-            ConfigAtualizacaoForm(estado: estado, dados: d)
-        }
-        .navigationTitle("Atualização automática")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// Horário "HH:MM" do servidor no seletor de hora do aparelho.
-private enum ConfigHorario {
-    static func data(_ texto: String) -> Date {
-        let partes = texto.split(separator: ":").compactMap { Int($0) }
-        var c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        c.hour = partes.count > 0 ? partes[0] : 0
-        c.minute = partes.count > 1 ? partes[1] : 0
-        return Calendar.current.date(from: c) ?? Date()
-    }
-
-    static func texto(_ data: Date) -> String {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: data)
-        let h = c.hour ?? 0
-        let m = c.minute ?? 0
-        return (h < 10 ? "0" : "") + String(h) + ":" + (m < 10 ? "0" : "") + String(m)
-    }
-}
-
-/// Atualização automática das intimações (web/app.js: editarAtualizacao).
-private struct ConfigAtualizacaoForm: View {
-    @Environment(AppModel.self) private var app
-    let estado: ConfigEstado
-    let dados: ConfigDados
-
-    @State private var minutos: Int
-    @State private var inicio: Date
-    @State private var fim: Date
-    @State private var salvando = false
-    @State private var aviso: String?
-
-    init(estado: ConfigEstado, dados: ConfigDados) {
-        self.estado = estado
-        self.dados = dados
-        _minutos = State(initialValue: Int(dados.valor("lista_auto_min")) ?? 0)
-        let textoInicio = dados.valor("lista_auto_inicio")
-        let textoFim = dados.valor("lista_auto_fim")
-        _inicio = State(initialValue: ConfigHorario.data(textoInicio.isEmpty ? "07:00" : textoInicio))
-        _fim = State(initialValue: ConfigHorario.data(textoFim.isEmpty ? "07:00" : textoFim))
-    }
-
-    private var opcoes: [Int] {
-        var o = [0, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240]
-        if !o.contains(minutos) {
-            o.append(minutos)
-            o.sort()
-        }
-        return o
-    }
-
-    var body: some View {
-        Form {
-            Section {
-                Picker("A cada", selection: $minutos) {
-                    ForEach(opcoes, id: \.self) { n in
-                        Text(n == 0 ? "Desligada" : "\(n) minutos").tag(n)
-                    }
-                }
-                .accessibilityIdentifier("config-intervalo")
-            } footer: {
-                Text("De 10 a 240 minutos. Escolha “Desligada” para desligar.")
-            }
-
-            Section {
-                DatePicker("A partir de", selection: $inicio, displayedComponents: .hourAndMinute)
-                DatePicker("Até", selection: $fim, displayedComponents: .hourAndMinute)
-            } footer: {
-                Text("Com os dois horários iguais, vale o dia todo.")
-            }
-            .disabled(minutos == 0)
-
-            Section {
-                Button {
-                    Task { await salvar() }
-                } label: {
-                    ConfigRotuloOcupado(texto: "Salvar", ocupado: salvando)
-                }
-                .disabled(salvando)
-                .accessibilityIdentifier("config-salvar-atualizacao")
-            } footer: {
-                Text("O sistema relê sozinho as listas dos tribunais conectados nesse intervalo, e também quando alguém abre ou volta para o Viajud. Depois de uma falha do tribunal, tenta de novo em 2, 5, 10 e 20 minutos; com o login recusado, não tenta sozinho, para não bloquear a conta.")
-            }
-        }
-        .configAviso($aviso)
-    }
-
-    private func salvar() async {
-        guard let api = app.api else { return }
-        salvando = true
-        defer { salvando = false }
-        do {
-            try await api.salvarConfiguracoes(["lista_auto_min": String(minutos),
-                                               "lista_auto_inicio": ConfigHorario.texto(inicio),
-                                               "lista_auto_fim": ConfigHorario.texto(fim)])
-            await estado.carregar(api)
-            aviso = minutos == 0 ? "Atualização automática desligada." : "Atualização automática salva."
         } catch {
             aviso = error.localizedDescription
         }

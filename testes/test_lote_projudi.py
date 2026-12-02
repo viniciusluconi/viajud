@@ -54,12 +54,16 @@ def main_teste():
             pag = navegador.new_page()
             pag.route("**/*", servir_aplicativo)
             pag.goto("http://aplicativo.test/")
-            pag.locator('[data-p=intimacoes]').click()   # o sistema é escolhido na lista suspensa do menu
+            # O sistema é escolhido no painel. O item Intimações não abre página: só expande (se estiver recolhido).
+            if pag.locator('[data-p=intimacoes]').get_attribute("aria-expanded") != "true":
+                pag.locator('[data-p=intimacoes]').click()
             pag.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()   # TJPR › Eproc / Projudi (subitens)
             pag.locator('#submenu-intimacoes [data-sub=eproc]').click()
             pag.locator(f'input[data-sel="{eid}"]').check()
             expect(pag.locator('[data-lote=protocolar]')).to_have_count(0)
-            pag.locator('[data-p=intimacoes]').click()   # o sistema é escolhido na lista suspensa do menu
+            # O sistema é escolhido no painel. O item Intimações não abre página: só expande (se estiver recolhido).
+            if pag.locator('[data-p=intimacoes]').get_attribute("aria-expanded") != "true":
+                pag.locator('[data-p=intimacoes]').click()
             pag.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()
             pag.locator('#submenu-intimacoes [data-sub=projudi]').click()
             pag.locator(f'input[data-sel="{ids[0]}"]').first.wait_for()   # uma linha por intimação

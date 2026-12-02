@@ -4,11 +4,11 @@ Aplicativo nativo (SwiftUI, iOS 17 ou mais novo, iPhone e iPad) que se conecta a
 
 ## O que o app faz
 
-O app tem as mesmas funções da versão web, organizadas num painel lateral (botão do menu no alto da tela, como no app do Claude). Toque longo num item do painel abre as opções dele, como o clique direito na web (nova conversa, atualizar todas as listas, configurar o acesso, copiar o link da conversa, renomear e apagar).
+O app tem as mesmas funções da versão web, organizadas num painel lateral (botão do menu no alto da tela, como no app do Claude). Toque longo num item do painel abre as opções dele, como o clique direito na web (nova conversa, configurar o acesso, copiar o link da conversa, renomear e apagar).
 
 - **Conectar:** informe o endereço do servidor (ex.: `srv123456.hstgr.cloud`) e entre com usuário e senha. A sessão dura 30 dias, como na versão web.
 - **Chat:** a página inicial, com as conversas no painel, `@` para citar processos, anexos, ditado (transcrição no próprio aparelho) e a peça gerada pela conversa.
-- **Intimações:** a lista do Projudi e do eproc (todas juntas ou por sistema), com pesquisa sem acento, os filtros da versão web (Novas, Em andamento, Peça pronta, Sem peça, A conferir, Com erro, Comigo) e a situação de cada processo. Abaixo do número ficam a classe e o juízo por extenso com a UF (ex.: “Execução de Título Extrajudicial” e “3º Juizado Especial Cível, Criminal e da Fazenda Pública de Cascavel/PR”). Puxe para recarregar ou use ↻ para ler a lista no tribunal.
+- **Intimações:** a lista de um tribunal por vez (escolhido no menu do alto), com pesquisa sem acento, os filtros da versão web (Novas, Em andamento, Peça pronta, Sem peça, A conferir, Com erro, Comigo) e a situação de cada processo. Abaixo do número ficam a classe e o juízo por extenso com a UF (ex.: “Execução de Título Extrajudicial” e “3º Juizado Especial Cível, Criminal e da Fazenda Pública de Cascavel/PR”). Puxe para recarregar o que o servidor já tem; a lista só é lida no tribunal pelo ↻, e só a do tribunal aberto.
 - **Ações:** gerar a peça, só baixar os autos, ficar com o processo ou liberá-lo (cadeado), pela linha (deslize ou toque longo), pela página do processo ou em lote (**Selecionar**).
 - **Página do processo:** abas Análise, Peça (PDF na tela, arquivos, versões e **Ajustar a peça**), Intimações (com protocolos e renúncias) e Autos. O cabeçalho traz a classe e o juízo.
 - **Protocolo:** **Assinar e protocolar no Projudi** (ou **Protocolar no eproc**) abre a mesma conferência da versão web. No Projudi: os PDFs, o certificado da equipe, o movimento do catálogo (com a sugestão da IA), o pedido de urgência e **outros documentos** do aparelho, com o tipo “Outros” e a descrição. No eproc: o evento, os prazos a encerrar, o tipo e o sigilo de cada PDF, outros documentos do aparelho (sempre “OUTROS”, com a descrição) e como os documentos indicados na peça serão apresentados. Quem assina e envia é o servidor.
@@ -16,7 +16,7 @@ O app tem as mesmas funções da versão web, organizadas num painel lateral (bo
 - **Conferir protocolo ou renúncia:** quando a conexão caiu depois do envio, registre o número do protocolo/evento conferido no tribunal ou libere um novo envio.
 - **Cálculos:** o cálculo judicial (critérios, parcelas, abatimentos, multa e honorários do art. 523), o resultado, o demonstrativo em PDF e DOCX e os índices oficiais.
 - **Aprendizado:** as regras do escritório, **Gerar nova regra** a partir do texto livre, ativar, desativar e exportar.
-- **Configurações:** tribunais (acesso, testar login, atualização automática e o certificado digital do Projudi), inteligência artificial, geração e cálculo e, para o administrador, a equipe. O “Ver a tela do tribunal” abre a versão web.
+- **Configurações:** tribunais (acesso, testar login e o certificado digital do Projudi), inteligência artificial, geração e cálculo e, para o administrador, a equipe. O “Ver a tela do tribunal” abre a versão web.
 - **Perfil:** nome, usuário, senha, sessões, servidor e saída.
 
 O servidor precisa estar com HTTPS válido (o instalador já configura o Let's Encrypt quando há domínio). Pelo IP, com certificado próprio, o iOS recusa a conexão.

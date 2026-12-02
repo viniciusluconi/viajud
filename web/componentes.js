@@ -189,13 +189,19 @@ addEventListener('scroll', esconderDica, true);
 addEventListener('blur', esconderDica);
 
 // ------------------------------------------------------------------ Context Menu
-// abrirMenuContexto(evento, itens, rotulo). Itens: { rotulo, icone, atalho, perigo, desativado, aoClicar }, '-' para o
-// separador e { titulo } para um rótulo de grupo. Abre no ponteiro (ou junto do elemento, pela tecla de menu ou
-// Shift+F10), cabe na janela e navega pelas setas, Home/End e pela primeira letra; Esc e clique fora fecham.
-const MENU_CONTEXTO = { el: null, origem: null };
+// abrirMenuContexto(evento, itens, rotulo, { ancora, acima }). Itens: { rotulo, icone, atalho, perigo, desativado,
+// marcado, aoClicar }, '-' para o separador e { titulo } para um rótulo de grupo. Abre no ponteiro (ou junto do
+// elemento, pela tecla de menu ou Shift+F10), cabe na janela e navega pelas setas, Home/End e pela primeira letra; Esc
+// e clique fora fecham. Com `ancora`, é a lista de um botão (no lugar do <select> do navegador): abre colada a ele —
+// acima, com `acima` (ou abaixo, sem espaço acima) —, com a escolha atual marcada (`marcado`) e em foco.
+const MENU_CONTEXTO = { el: null, origem: null, ancora: null };
 
-function abrirMenuContexto(e, itens, rotulo = 'Ações') {
+function abrirMenuContexto(e, itens, rotulo = 'Ações', { ancora = null, acima = false } = {}) {
   e.preventDefault();
+  // O clique no próprio botão com a lista aberta só a fecha (o pointerdown fechou; o clique não reabre).
+  const fechadaAgora = ancora && MENU_CONTEXTO.fechadoPor === ancora && Date.now() - MENU_CONTEXTO.fechadoEm < 600;
+  MENU_CONTEXTO.fechadoPor = null;
+  if (fechadaAgora) return;
   fecharMenuContexto(false);
   esconderDica();
   const lista = itens.filter((it, i, todos) => it !== '-' || (i > 0 && i < todos.length - 1 && todos[i - 1] !== '-'));
@@ -205,12 +211,16 @@ function abrirMenuContexto(e, itens, rotulo = 'Ações') {
   el.setAttribute('role', 'menu');
   el.setAttribute('aria-label', rotulo);
   el.setAttribute('popover', 'manual');
+  const escolha = lista.some(it => it && it.marcado !== undefined);      // lista de opções: uma delas marcada
+  if (ancora) el.classList.add('menu-lista');
   el.innerHTML = lista.map((it, i) => {
     if (it === '-') return '<div class="mc-separador" role="separator"></div>';
     if (it.titulo) return `<div class="mc-titulo">${escHtml(it.titulo)}</div>`;
-    return `<button type="button" class="mc-item${it.perigo ? ' perigo' : ''}" role="menuitem" tabindex="-1" data-i="${i}"
-      ${it.desativado ? 'aria-disabled="true"' : ''}>${it.icone ? icone(it.icone) : '<span class="mc-vazio"></span>'}<span>${escHtml(it.rotulo)}</span>${
-      it.atalho ? `<kbd class="kbd mc-atalho">${escHtml(it.atalho)}</kbd>` : ''}</button>`;
+    const marca = escolha ? (it.marcado ? icone('check') : '<span class="mc-vazio"></span>') : '';
+    return `<button type="button" class="mc-item${it.perigo ? ' perigo' : ''}" role="${escolha ? 'menuitemradio' : 'menuitem'}" tabindex="-1" data-i="${i}"
+      ${escolha ? `aria-checked="${!!it.marcado}"` : ''} ${it.dica ? `title="${escHtml(it.dica)}"` : ''}
+      ${it.desativado ? 'aria-disabled="true"' : ''}>${it.icone ? icone(it.icone) : escolha ? '' : '<span class="mc-vazio"></span>'}<span>${escHtml(it.rotulo)}</span>${
+      it.atalho ? `<kbd class="kbd mc-atalho">${escHtml(it.atalho)}</kbd>` : ''}${marca}</button>`;
   }).join('');
   el.addEventListener('click', (ev) => {
     const b = ev.target.closest('.mc-item');
@@ -227,17 +237,29 @@ function abrirMenuContexto(e, itens, rotulo = 'Ações') {
   document.body.append(el);
   el.showPopover();
   MENU_CONTEXTO.el = el;
-  MENU_CONTEXTO.origem = e.target?.closest?.('a, button, [tabindex]') || document.activeElement;
-  // Pela tecla de menu (sem ponteiro), abre junto do elemento.
-  let x = e.clientX, y = e.clientY;
-  if (!x && !y && e.target instanceof Element) {
-    const r = e.target.getBoundingClientRect();
-    x = r.left + 16; y = r.bottom;
-  }
+  MENU_CONTEXTO.origem = ancora || e.target?.closest?.('a, button, [tabindex]') || document.activeElement;
+  MENU_CONTEXTO.ancora = ancora;
+  ancora?.setAttribute('aria-expanded', 'true');
   const d = el.getBoundingClientRect();
-  el.style.left = Math.max(4, Math.min(x, innerWidth - d.width - 4)) + 'px';
-  el.style.top = Math.max(4, y + d.height > innerHeight - 4 ? y - d.height : y) + 'px';
-  qs('.mc-item:not([aria-disabled=true])', el)?.focus({ preventScroll: true });
+  if (ancora) {
+    // Colada ao botão, alinhada à direita dele; acima quando pedido e couber (senão, abaixo), e vice-versa.
+    const r = ancora.getBoundingClientRect();
+    const cabeAcima = r.top - d.height - 6 >= 4, cabeAbaixo = r.bottom + d.height + 6 <= innerHeight - 4;
+    const emCima = acima ? cabeAcima || !cabeAbaixo : !cabeAbaixo && cabeAcima;
+    el.style.left = Math.max(4, Math.min(r.right - d.width, innerWidth - d.width - 4)) + 'px';
+    el.style.top = Math.max(4, emCima ? r.top - d.height - 6 : r.bottom + 6) + 'px';
+    el.dataset.lado = emCima ? 'acima' : 'abaixo';
+  } else {
+    // Pela tecla de menu (sem ponteiro), abre junto do elemento.
+    let x = e.clientX, y = e.clientY;
+    if (!x && !y && e.target instanceof Element) {
+      const r = e.target.getBoundingClientRect();
+      x = r.left + 16; y = r.bottom;
+    }
+    el.style.left = Math.max(4, Math.min(x, innerWidth - d.width - 4)) + 'px';
+    el.style.top = Math.max(4, y + d.height > innerHeight - 4 ? y - d.height : y) + 'px';
+  }
+  (qs('.mc-item[aria-checked=true]:not([aria-disabled=true])', el) || qs('.mc-item:not([aria-disabled=true])', el))?.focus({ preventScroll: true });
 }
 
 function fecharMenuContexto(devolverFoco = true) {
@@ -245,6 +267,8 @@ function fecharMenuContexto(devolverFoco = true) {
   if (!el) return;
   MENU_CONTEXTO.el = null;
   el.remove();
+  MENU_CONTEXTO.ancora?.setAttribute('aria-expanded', 'false');
+  MENU_CONTEXTO.ancora = null;
   if (devolverFoco && MENU_CONTEXTO.origem?.isConnected) MENU_CONTEXTO.origem.focus({ preventScroll: true });
 }
 
@@ -269,7 +293,9 @@ function teclaMenuContexto(e) {
 }
 
 document.addEventListener('pointerdown', (e) => {
-  if (MENU_CONTEXTO.el && !MENU_CONTEXTO.el.contains(e.target)) fecharMenuContexto(false);
+  if (!MENU_CONTEXTO.el || MENU_CONTEXTO.el.contains(e.target)) return;
+  if (MENU_CONTEXTO.ancora?.contains(e.target)) Object.assign(MENU_CONTEXTO, { fechadoPor: MENU_CONTEXTO.ancora, fechadoEm: Date.now() });
+  fecharMenuContexto(false);
 }, true);
 addEventListener('blur', () => fecharMenuContexto(false));
 addEventListener('resize', () => fecharMenuContexto(false));

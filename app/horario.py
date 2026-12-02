@@ -6,8 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 BRASIL = timezone(timedelta(hours=-3))
 ZONA_IANA = "Etc/GMT+3"  # Na família Etc/GMT da IANA, o sinal é invertido.
 CAMPOS_INSTANTE = {"criado_em", "atualizado_em", "visto_em", "bloqueado_em", "coletado_em",
-                   "_gerado_em", "ultimo_login", "validade", "expira_em", "sessao_confirmada", "retomar_em",
-                   "proxima_auto"}
+                   "_gerado_em", "ultimo_login", "validade", "expira_em", "sessao_confirmada", "retomar_em"}
 
 
 def configurar_processo():

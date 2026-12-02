@@ -87,16 +87,10 @@ final class APIClient: @unchecked Sendable {
         try await get("/api/fila", consulta: [URLQueryItem(name: "sistema", value: sistema)])
     }
 
-    /// Relê a lista no tribunal. Sem sistemas, todos os configurados.
-    func atualizarFila(sistemas: [String]?) async throws {
-        var corpo: [String: Any] = [:]
-        if let sistemas { corpo["sistemas"] = sistemas }
-        let _: RespostaOK = try await enviar("POST", "/api/fila/atualizar", corpo: corpo)
-    }
-
-    /// Pedido de leitura feito pela própria tela ao abrir: o servidor só lê o que não acabou de ser lido.
-    func atualizarFilaAutomatica() async throws {
-        let _: RespostaOK = try await enviar("POST", "/api/fila/atualizar", corpo: ["automatico": true])
+    /// Relê no tribunal a lista de um tribunal só (o servidor recusa mais de um por pedido). Só a pedido de alguém:
+    /// não há leitura automática.
+    func atualizarFila(sistemas: [String]) async throws {
+        let _: RespostaOK = try await enviar("POST", "/api/fila/atualizar", corpo: ["sistemas": sistemas])
     }
 
     /// `modo`: "gerar" (baixa os autos e gera a peça) ou "coletar" (só baixa os autos).

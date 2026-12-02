@@ -1,5 +1,7 @@
 """Painel de navegação em árvore e barra de endereço (padrão do Windows 11), página do processo, seleção entre páginas e
 filtros da mesa em banco temporário."""
+import re
+
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect, sync_playwright
 
@@ -47,10 +49,19 @@ def conferir_cabecalho(pag):
     # Explorador do Windows. O módulo aberto fica expandido.
     sub_intimacoes = pag.locator("#submenu-intimacoes")
     expect(sub_intimacoes).to_be_visible()
-    # Sem "Todas" (o próprio item Intimações abre todos os tribunais, com a contagem total); um item por tribunal, e o
-    # TJPR, com dois sistemas, já aberto com os subitens Projudi e Eproc.
+    # Sem "Todas": o próprio item Intimações não abre página (só expande e recolhe); um item por tribunal, e o TJPR,
+    # com dois sistemas, já aberto com os subitens Projudi e Eproc.
     expect(sub_intimacoes.locator('[data-sub="todas"]')).to_have_count(0)
-    expect(pag.locator('.painel-nav a[data-p="intimacoes"]')).to_have_attribute("href", "#intimacoes/todas")
+    item_intimacoes = pag.locator('.painel-nav [data-p="intimacoes"]')
+    expect(item_intimacoes).not_to_have_attribute("href", re.compile(".*"))
+    expect(item_intimacoes).to_have_attribute("aria-expanded", "true")
+    endereco = pag.url
+    item_intimacoes.click()                                        # recolhe sem trocar de página...
+    expect(item_intimacoes).to_have_attribute("aria-expanded", "false")
+    expect(sub_intimacoes).to_be_hidden()
+    assert pag.url == endereco
+    item_intimacoes.click()                                        # ...e expande de novo
+    expect(sub_intimacoes).to_be_visible()
     expect(sub_intimacoes.locator("[data-sub], [data-grupo]").first).to_have_attribute("data-grupo", "tjpr")
     tjpr = sub_intimacoes.locator("[data-grupo=tjpr]")
     expect(tjpr).to_have_attribute("aria-expanded", "true")
@@ -67,9 +78,9 @@ def conferir_cabecalho(pag):
     expect(pag.locator("#secao-mesa")).to_have_text("TJPR (Projudi)")
     # O caminho da página fica no título (o cabeçalho não tem mais barra de endereço).
     expect(pag.locator(".cabecalho-app .endereco, #trilha-endereco")).to_have_count(0)
-    caminho = pag.locator(".titulo-pagina h1 > a.migalha")
+    caminho = pag.locator(".titulo-pagina h1 > .migalha")
     expect(caminho).to_have_text("Intimações")
-    expect(caminho).to_have_attribute("href", "#intimacoes")
+    expect(caminho).not_to_have_attribute("href", re.compile(".*"))     # Intimações não tem página própria
     # No cabeçalho, só o botão do painel e o menu do usuário.
     expect(pag.locator(".botoes-navegacao button")).to_have_count(1)
     expect(pag.locator('.cabecalho-app [data-nav]:not([data-nav=painel])')).to_have_count(0)
@@ -90,6 +101,39 @@ def conferir_cabecalho(pag):
     expect(pag.get_by_role("button", name="Limpar filtros")).to_be_visible()
     pag.get_by_role("button", name="Limpar filtros").click()
     expect(pag.locator('#chips [data-f="todas"]')).to_have_attribute("aria-pressed", "true")
+
+
+def conferir_tamanho_chat(pag):
+    """Tamanho das respostas do chat: a lista do app (não a do navegador), aberta para cima do botão."""
+    pag.evaluate("location.hash = '#chat/nova'")
+    botao = pag.locator("#chat-tamanho")
+    expect(botao).to_have_text("Concisa")
+    expect(pag.locator("#chat-tamanho select, select#chat-tamanho")).to_have_count(0)
+    botao.click()
+    lista = pag.get_by_role("menu", name="Tamanho das respostas da IA")
+    expect(lista).to_be_visible()
+    expect(botao).to_have_attribute("aria-expanded", "true")
+    opcoes = lista.get_by_role("menuitemradio")
+    expect(opcoes).to_have_text(["Concisa", "Equilibrada", "Detalhada"])
+    expect(opcoes.first).to_have_attribute("aria-checked", "true")
+    expect(opcoes.first).to_be_focused()
+    assert lista.bounding_box()["y"] + lista.bounding_box()["height"] <= botao.bounding_box()["y"], "a lista abre para cima"
+    botao.click()                                                  # o botão também fecha a lista
+    expect(lista).to_have_count(0)
+    expect(botao).to_have_attribute("aria-expanded", "false")
+    botao.focus()
+    pag.keyboard.press("ArrowUp")                                  # pelo teclado: abre, desce e escolhe
+    pag.keyboard.press("ArrowDown")
+    pag.keyboard.press("Enter")
+    expect(botao).to_have_text("Equilibrada")
+    expect(botao).to_have_attribute("aria-label", "Tamanho das respostas da IA: Equilibrada")
+    pag.wait_for_function("S.eu.chat_respostas === 'equilibrada'")
+    botao.click()
+    expect(pag.get_by_role("menuitemradio", name="Equilibrada")).to_have_attribute("aria-checked", "true")
+    pag.keyboard.press("Escape")
+    expect(botao).to_be_focused()
+    pag.evaluate("location.hash = '#intimacoes/projudi'")
+    expect(pag.locator("#tbody tr").first).to_be_visible()
 
 
 def conferir_carregamento(pag):
@@ -123,6 +167,7 @@ def main_teste():
         erros = []
         pag = conferir_acesso(browser, cliente, erros)
         conferir_cabecalho(pag)
+        conferir_tamanho_chat(pag)
         conferir_carregamento(pag)
         linhas = pag.locator("#tbody tr[data-id]")
         expect(linhas).to_have_count(27)
@@ -165,6 +210,15 @@ def main_teste():
         expect(pag.get_by_role("tab", name="Autos")).to_have_count(0)
         pag.get_by_role("tab", name="Peça").click()
         expect(pag.locator('[data-rascunho="orientacao"]')).to_be_visible()
+        # O bloco fixo (cabeçalho e abas) não se desloca ao rolar: só o resto da página corre por baixo.
+        if pag.viewport_size["width"] > 760:
+            pag.evaluate("""() => { const d = document.createElement('div'); d.id = 'espaco-teste'; d.style.height = '3000px';
+                document.querySelector('.proc-painel:not([hidden])').append(d); }""")
+            topo = pag.locator(".proc-fixo").bounding_box()["y"]
+            pag.evaluate("document.querySelector('#area-rolagem').scrollTop = 400")
+            pag.wait_for_function("document.querySelector('#area-rolagem').scrollTop >= 400")
+            assert pag.locator(".proc-fixo").bounding_box()["y"] == topo, "o bloco fixo se deslocou ao rolar"
+            pag.evaluate("document.querySelector('#espaco-teste').remove(); document.querySelector('#area-rolagem').scrollTop = 0")
         pag.go_back()
         expect(linhas).to_have_count(1)
         expect(linhas.locator("a.numero-processo")).to_be_focused()

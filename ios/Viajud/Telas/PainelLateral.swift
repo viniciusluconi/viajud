@@ -192,12 +192,6 @@ struct PainelLateralView: View {
                 item("Intimações", icone: "tray.full", destino: .intimacoes, id: "painel-intimacoes")
                     .contextMenu {
                         Button { nav.ir(.intimacoes) } label: { Label("Abrir as intimações", systemImage: "arrow.right") }
-                        Button {
-                            Task {
-                                do { try await app.api?.atualizarFila(sistemas: nil); nav.lista.aviso = "Atualizando as listas dos tribunais…" }
-                                catch { nav.lista.aviso = error.localizedDescription }
-                            }
-                        } label: { Label("Atualizar todas as listas", systemImage: "arrow.clockwise") }
                         Button { nav.ir(.configuracoes) } label: { Label("Configurar acesso aos tribunais", systemImage: "gearshape") }
                     }
                 item("Cálculos", icone: "function", destino: .calculos, id: "painel-calculos")

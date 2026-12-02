@@ -27,10 +27,14 @@ def main():
         for origem in ORIGENS_2G:
             pipeline.gravar_lista(origem, [ato('Ato B')], [], 'ok')
             pipeline.gravar_lista(origem, [ato('Ato B')], [], 'ok')
-        with patch.object(api, '_estado_listas', return_value={}):
+        with patch.object(api.pipeline, 'estado_listas', return_value={}):
             tjpr = api.fila('eproc', {'id': 1})['itens']
-            todas = api.fila('todas', {'id': 1})['itens']
-        assert len(todas) == 5 == len({i['id'] for i in todas})
+            # Sem lista "todas": a mesa mostra um tribunal por vez.
+            try:
+                api.fila('todas', {'id': 1})
+                raise AssertionError('a lista "todas" não existe mais')
+            except api.HTTPException as e:
+                assert e.status_code == 400
         assert [i['sistema'] for i in tjpr] == ['eproc', 'eproc_tjpr_2g']
         assert [i['somente_lista'] for i in tjpr] == [False, True]
         pipeline.gravar_lista('eproc_tjpr_2g', [], ['timeout'], 'falha parcial', marcar_ausentes=False)

@@ -3,7 +3,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class FilaModelo {
-    var sistema = "todas"
+    /// Um tribunal por vez (não há lista com todos juntos).
+    var sistema = "projudi"
     var itens: [Processo] = []
     var listas: [String: EstadoLista] = [:]
     var eu: Usuario?
@@ -45,21 +46,20 @@ final class FilaModelo {
         itens.filter { filtro.aceita($0, eu: eu?.id) }.count
     }
 
+    /// O tribunal aberto está sendo lido agora (só ele: os outros não importam para esta tela).
+    var atualizando: Bool { listas[sistema]?.atualizando == true }
+
     /// Linha de estado: quando a lista foi lida no tribunal e se está sendo lida agora.
     var linhaEstado: String {
-        let alvo = sistema == "todas" ? Array(listas.keys) : [sistema]
-        let estados = alvo.compactMap { listas[$0] }
-        if estados.contains(where: \.atualizando) { return "Lendo a lista no tribunal…" }
-        let datas = estados.compactMap(\.atualizadoEm).sorted()
-        guard let ultima = datas.last, let texto = Datas.instante(ultima) else { return "Lista ainda não lida no tribunal." }
+        if atualizando { return "Lendo a lista no tribunal…" }
+        guard let ultima = listas[sistema]?.atualizadoEm, let texto = Datas.instante(ultima) else {
+            return "Lista ainda não lida no tribunal. Toque em atualizar para lê-la."
+        }
         return "Lista lida \(texto)"
     }
 
     var avisosListas: [String] {
-        let alvo = sistema == "todas" ? Array(listas.keys).sorted() : [sistema]
-        return alvo.flatMap { s in
-            (listas[s]?.mensagem == "erro" ? listas[s]?.avisos ?? [] : []).map { "\(Sistemas.curto(s)): \($0)" }
-        }
+        (listas[sistema]?.mensagem == "erro" ? listas[sistema]?.avisos ?? [] : []).map { "\(Sistemas.curto(sistema)): \($0)" }
     }
 }
 
@@ -132,14 +132,14 @@ struct FilaView: View {
                 ContentUnavailableView(
                     busca.isEmpty ? "Nenhuma intimação" : "Nada encontrado",
                     systemImage: busca.isEmpty ? "tray" : "magnifyingglass",
-                    description: Text(busca.isEmpty ? "A lista reproduz a do tribunal. Puxe para atualizar." : "Confira o número ou o nome pesquisado.")
+                    description: Text(busca.isEmpty ? "A lista reproduz a do tribunal. Toque em atualizar para lê-la de novo." : "Confira o número ou o nome pesquisado.")
                 )
             } else if !modelo.carregou {
                 ProgressView()
             }
         }
         .searchable(text: $busca, prompt: "Número, parte ou providência")
-        .navigationTitle(modelo.sistema == "todas" ? "Intimações" : Sistemas.curto(modelo.sistema))
+        .navigationTitle(Sistemas.curto(modelo.sistema))
         .navigationDestination(for: Int.self) { id in ProcessoView(id: id) }
         .toolbar { barra }
         .safeAreaInset(edge: .bottom) { barraLote }
@@ -184,7 +184,6 @@ struct FilaView: View {
         ToolbarItem(placement: .topBarLeading) {
             Menu {
                 Picker("Sistema", selection: $modelo.sistema) {
-                    Text("Todas").tag("todas")
                     ForEach(modelo.sistemasDisponiveis, id: \.id) { s in
                         Text(s.nome).tag(s.id)
                     }
@@ -200,7 +199,7 @@ struct FilaView: View {
             } label: {
                 Label("Atualizar lista no tribunal", systemImage: "arrow.clockwise")
             }
-            .disabled(modelo.listas.values.contains(where: \.atualizando))
+            .disabled(modelo.atualizando)
             .accessibilityIdentifier("botaoAtualizarTribunal")
             Button(editando ? "OK" : "Selecionar") {
                 editando.toggle()
@@ -286,12 +285,10 @@ struct FilaView: View {
         !p.somenteLista && !Situacao.emAndamento(p) && (p.bloqueadoPor == nil || p.bloqueadoPor == modelo.eu?.id)
     }
 
-    /// Recarrega a lista enquanto a tela está aberta: a cada 4 s com algo em andamento, senão a cada 30 s.
+    /// Recarrega a lista enquanto a tela está aberta: a cada 4 s com algo em andamento, senão a cada 30 s. Só mostra o
+    /// que o servidor já tem: a leitura no tribunal é só pelo botão de atualizar, um tribunal por vez.
     private func acompanhar() async {
         guard let api = app.api else { return }
-        if modelo.itens.isEmpty {
-            try? await api.atualizarFilaAutomatica()
-        }
         while !Task.isCancelled {
             await modelo.carregar(api)
             try? await Task.sleep(for: .seconds(modelo.algumEmAndamento ? 4 : 30))
@@ -301,7 +298,7 @@ struct FilaView: View {
     private func atualizarNoTribunal() async {
         guard let api = app.api else { return }
         do {
-            try await api.atualizarFila(sistemas: modelo.sistema == "todas" ? nil : [modelo.sistema])
+            try await api.atualizarFila(sistemas: [modelo.sistema])
             await modelo.carregar(api)
         } catch {
             modelo.aviso = error.localizedDescription

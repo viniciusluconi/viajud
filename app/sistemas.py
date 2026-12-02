@@ -1889,7 +1889,7 @@ def configurado(sistema):
 
 def ocupado(sistema):
     """O navegador do sistema está num trabalho (autos, protocolo, renúncia), com comandos na fila ou na mão de alguém
-    pela tela do tribunal? A atualização automática espera."""
+    pela tela do tribunal?"""
     nav = _NAV.get(sistema)
     if not nav:
         return False

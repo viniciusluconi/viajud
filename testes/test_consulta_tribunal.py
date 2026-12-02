@@ -50,7 +50,6 @@ def main_teste():
 
         db.iniciar()
         db.cfg_gravar("coleta_modo", "documentos")
-        db.cfg_gravar("lista_auto_min", "0")                 # sem leitura automática da lista durante o teste
         db.cfg_gravar("eproc_url_login", "https://sso.tjpr.jus.br/login-teste")
         cripto.segredo_gravar("eproc_usuario", "usuario-teste")
         cripto.segredo_gravar("eproc_senha", "senha-teste")

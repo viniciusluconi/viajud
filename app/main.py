@@ -18,10 +18,11 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import VERSAO, agenda, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
+from . import VERSAO, analise, aprendizado, auth, busca, calculo, certificado, chat, codex, cripto, db, gerador
 from . import indices
 from . import anexos_protocolo, capa, eproc, eproc_renuncia, horario, modelos_ia, openai_ia, pipeline, protocolo, renuncia, roteador, sistemas
-from .config import DIAGNOSTICO, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc, origens_da_mesa
+from .config import (DIAGNOSTICO, ORIGENS_2G, SAIDA, SISTEMAS, SISTEMAS_EPROC, TRABALHO, TRIBUNAL, WEB, eh_eproc,
+                     origens_da_mesa)
 
 class RespostaJSON(JSONResponse):
     def render(self, content):
@@ -41,8 +42,6 @@ PADROES = {
     "demonstrativo_modo": "ambos", "usar_json_schema": "1",
     "chat_simultaneos": "2", "chat_timeout_min": "10",       # chat de IA: respostas ao mesmo tempo e tempo limite
     "chat_consultas_hora": "30",                             # consultas do chat ao tribunal, por hora e por sistema
-    # Atualização automática das listas de intimações (agenda.py): intervalo em minutos (0 desliga) e horário.
-    "lista_auto_min": str(agenda.PADRAO_MIN), "lista_auto_inicio": agenda.INICIO_PADRAO, "lista_auto_fim": agenda.FIM_PADRAO,
 }
 # Por sistema (Projudi e o eproc de cada tribunal): endereço de login e usuário, senha e chave TOTP.
 CONFIG_EDITAVEL = set(PADROES) | {"claude_caminho"} | {f"{s}_url_login" for s in SISTEMAS}
@@ -71,7 +70,6 @@ def _inicio():
             db.cfg_gravar(k, v)
     aprendizado.montar_claude_md()
     pipeline.iniciar()
-    agenda.iniciar()
     indices.iniciar_atualizacao_automatica()
     busca.sincronizar_em_segundo_plano()          # índice da busca do chat: indexa o que mudou desde a última vez
 
@@ -277,31 +275,26 @@ def excluir_usuario(uid: int, u=Depends(admin)):
 # ------------------------------------------------------------------------ fila
 @app.get("/api/fila")
 def fila(sistema: str = "projudi", u=Depends(usuario)):
-    # "todas": as listas de todos os sistemas juntas (menu Intimações › Todas). Cada item traz o próprio sistema.
-    if sistema == "todas":
-        itens = [i for s in SISTEMAS for i in pipeline.listar_fila(s)]
-    elif sistema in SISTEMAS:
-        itens = [i for origem in origens_da_mesa(sistema) for i in pipeline.listar_fila(origem)]
-    else:
+    # Um tribunal (sistema) por vez, com as origens de 2º grau que aparecem na mesma lista. Não há lista com todos.
+    if sistema not in SISTEMAS:
         raise HTTPException(400, "Sistema desconhecido.")
-    return {"itens": itens, "listas": _estado_listas(), "eu": u}
-
-
-def _estado_listas():
-    listas = pipeline.estado_listas()
-    for s in SISTEMAS:
-        listas[s]["auto"] = agenda.estado(s)
-    return listas
+    itens = [i for origem in origens_da_mesa(sistema) for i in pipeline.listar_fila(origem)]
+    return {"itens": itens, "listas": pipeline.estado_listas(), "eu": u}
 
 
 @app.post("/api/fila/atualizar")
 def atualizar_fila(dados: dict, u=Depends(usuario)):
-    """Relê as listas no tribunal. `automatico`: pedido da própria tela (app aberto, aba de volta, página fechada ou
-    recarregada) — só lê o que não acabou de ser lido e nunca com o login suspenso (agenda.pedir)."""
-    alvo = [s for s in (dados.get("sistemas") or SISTEMAS) if s in SISTEMAS]
+    """Relê no tribunal a lista de um tribunal só, a pedido de alguém (botão "Atualizar lista" ou o menu do tribunal).
+    Não há atualização automática nem de todos os tribunais ao mesmo tempo: cada tribunal é atualizado quando pedido.
+    `automatico` (pedido que versões antigas do app faziam sozinhas ao abrir ou voltar) é ignorado."""
     if dados.get("automatico"):
-        motivos = {s: agenda.pedir(s) for s in alvo if sistemas.configurado(s)}
-        return {"ok": True, "iniciados": [s for s, m in motivos.items() if m == "iniciada"], "motivos": motivos}
+        return {"ok": True, "iniciados": []}
+    pedidos = dados.get("sistemas")
+    alvo = [s for s in pedidos if isinstance(s, str) and s in SISTEMAS] if isinstance(pedidos, list) else []
+    if not alvo:
+        raise HTTPException(400, "Escolha o tribunal cuja lista deve ser atualizada.")
+    if len({ORIGENS_2G.get(s, s) for s in alvo}) > 1:
+        raise HTTPException(400, "Atualize um tribunal de cada vez.")
     iniciados = []
     for s in alvo:
         if not sistemas.configurado(s):
@@ -912,17 +905,6 @@ def gravar_config(dados: dict, u=Depends(admin)):
             limite = valores["ocr_max_paginas"]
             if not limite.isascii() or not limite.isdigit() or not 0 <= int(limite) <= 2000:
                 raise ValueError("O limite de páginas de OCR deve ficar entre 0 e 2.000.")
-        if "lista_auto_min" in valores:
-            v = valores["lista_auto_min"]
-            if not v.isascii() or not v.isdigit() or not (int(v) == 0 or 10 <= int(v) <= 240):
-                raise ValueError("Atualização automática: use de 10 a 240 minutos, ou 0 para desligar.")
-            valores["lista_auto_min"] = str(int(v))
-        for chave in ("lista_auto_inicio", "lista_auto_fim"):
-            if chave in valores:
-                try:
-                    valores[chave] = agenda.validar_horario(valores[chave])
-                except (ValueError, TypeError):
-                    raise ValueError("Horário da atualização automática: use o formato HH:MM.") from None
     except ValueError as e:
         _recusa(e)
     db.cfg_gravar_varios({k: v[:500] for k, v in valores.items()})

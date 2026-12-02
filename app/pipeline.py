@@ -7,7 +7,6 @@ import queue
 import re
 import shutil
 import threading
-import time
 import traceback
 from functools import partial
 from pathlib import Path
@@ -20,9 +19,6 @@ from .config import CLAUDE_MD, EM_ANDAMENTO, NOME_SISTEMA, SAIDA, SISTEMAS, TRAB
 FILA_COLETA = {s: queue.Queue() for s in SISTEMAS}
 FILA_ANALISE = queue.Queue()
 ATUALIZANDO = {s: False for s in SISTEMAS}
-# Resultado da última leitura de cada lista (manual, automática ou pedida pela tela): fim (epoch), ok (None = nenhuma
-# leitura desde que o servidor subiu) e falhas seguidas. A atualização automática (agenda.py) decide por ele.
-LISTA_RESULTADO = {s: {"fim": 0.0, "ok": None, "falhas": 0} for s in SISTEMAS}
 # Cada pedido de processamento recebe um número. Um job só vale enquanto for o pedido vigente do processo: se o
 # advogado cancelar e pedir de novo, o job antigo que ainda estava na fila é descartado (sem coletar nem analisar duas
 # vezes a mesma pasta). O cancelamento vale para o número do pedido, não para o processo.
@@ -234,23 +230,19 @@ def atualizar_lista(sistema):
         ATUALIZANDO[sistema] = True
 
     def tarefa():
-        ok = False
         try:
             nav = sistemas.navegador(sistema)
             r = nav.executar("listar", opcoes_lista(sistema), timeout=1200)
             gravar_lista(sistema, r["processos"], r["avisos"], f"{len(r['processos'])} processo(s)",
                          marcar_ausentes=not r.get("incompleta"), nao_lidas=r.get("nao_lidas") or ())
-            ok = True
         except TimeoutError:
-            _erro_lista(sistema, "A leitura da lista no tribunal demorou demais. O sistema tenta de novo sozinho em "
-                                 "alguns minutos.")
+            _erro_lista(sistema, "A leitura da lista no tribunal demorou demais. Tente atualizar de novo em alguns "
+                                 "minutos.")
         except Exception as e:  # noqa: BLE001
             if not isinstance(e, sistemas.ErroSistema):
                 traceback.print_exc()
             _erro_lista(sistema, mensagem_amigavel(e)[:500])
         finally:
-            ultimo = LISTA_RESULTADO[sistema]
-            ultimo.update(fim=time.time(), ok=ok, falhas=0 if ok else ultimo["falhas"] + 1)
             ATUALIZANDO[sistema] = False
     threading.Thread(target=tarefa, daemon=True, name=f"lista-{sistema}").start()
     return True
