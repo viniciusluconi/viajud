@@ -15,7 +15,8 @@ enum Formatacao {
     /// "EXECUÇÃO DE TÍTULO EXTRAJUDICIAL" → "Execução de Título Extrajudicial". Texto que já tem minúsculas fica como veio.
     static func capitalizar(_ texto: String?) -> String {
         let t = (texto ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !t.isEmpty, !t.contains(where: \.isLowercase) else { return t }
+        // "ª" e "º" contam como minúsculas no Swift (no JS, \p{Ll} não os inclui): ficam de fora da conferência.
+        guard !t.isEmpty, !t.contains(where: { $0.isLowercase && $0 != "ª" && $0 != "º" }) else { return t }
         let caracteres = Array(t.lowercased(with: local))
         var saida = ""
         var palavra = ""
