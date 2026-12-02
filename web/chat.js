@@ -83,18 +83,23 @@ function mdChat(texto) {
 }
 
 // ------------------------------------------------------------------ montagem
-function htmlCaixaChat(geral) {
-  const sugestoes = geral ? SUGESTOES_GERAL : SUGESTOES_CHAT;
+// Título e ações da conversa. No chat geral ficam no cabeçalho do app (#topo-pagina); no do processo, sobre a conversa.
+function htmlTopoChat(geral) {
   const topo = geral
     ? `<h1 class="chat-titulo" id="chat-titulo"></h1>
        <button type="button" class="btn-icone" data-chat-renomear aria-label="Renomear esta conversa" title="Renomear" hidden>${icone('pencil-outline')}</button>`
     : '<select id="chat-conversas" aria-label="Conversas deste processo" hidden></select>';
-  return `<div class="chat vazio${geral ? ' geral' : ''}" id="chat"><div class="chat-coluna">
-      <div class="chat-topo">${topo}
+  return `<div class="chat-topo">${topo}
         <span class="chat-topo-espaco"></span>
         <button type="button" class="btn peq fantasma" data-chat-nova hidden>${icone('plus')}Nova conversa</button>
         <button type="button" class="btn-icone" data-chat-apagar aria-label="Apagar esta conversa" title="Apagar esta conversa" hidden>${icone('lixeira')}</button>
-      </div>
+      </div>`;
+}
+
+function htmlCaixaChat(geral) {
+  const sugestoes = geral ? SUGESTOES_GERAL : SUGESTOES_CHAT;
+  return `<div class="chat vazio${geral ? ' geral' : ''}" id="chat"><div class="chat-coluna">
+      ${geral ? '' : htmlTopoChat(false)}
       <div class="alerta" id="chat-aviso" hidden></div>
       <div class="chat-mensagens" id="chat-mensagens" role="log" aria-live="polite" aria-label="Mensagens da conversa"></div>
       <div class="chat-pe">
@@ -149,6 +154,8 @@ async function paginaChat() {
   reiniciarChat('geral');
   CHAT.processo = null;
   $('#principal').innerHTML = `<div id="pagina-chat" class="pagina-chat">${htmlCaixaChat(true)}</div>`;
+  const topo = $('#topo-pagina');
+  if (topo) topo.innerHTML = htmlTopoChat(true);
   ligarChat($('#pagina-chat'));
   await carregarConversasChat(/^\d+$/.test(area) ? Number(area) : null);
 }
@@ -402,6 +409,15 @@ async function renomearConversaChat(c) {
     return r;
   } catch (e) { falha(e); return null; }
 }
+
+// Título e ações da conversa geral, no cabeçalho do app (fora do painel do chat, que tem o próprio clique).
+document.addEventListener('click', (e) => {
+  const alvo = e.target.closest('#topo-pagina button');
+  if (!alvo || CHAT.modo !== 'geral') return;
+  if (alvo.hasAttribute('data-chat-nova')) novaConversaChat();
+  else if (alvo.hasAttribute('data-chat-apagar')) apagarConversaChat();
+  else if (alvo.hasAttribute('data-chat-renomear')) renomearConversaChat(CHAT.atual);
+});
 
 // ------------------------------------------------------------------ menu lateral (conversas recentes do chat geral)
 function submenuChat() {

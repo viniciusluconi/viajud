@@ -517,6 +517,9 @@ document.addEventListener('click', (e) => {
     alternarGrupoNav((seta || grupo).closest('[data-grupo-nav]'));
     return;
   }
+  // Janela estreita: o painel aberto cobre o cabeçalho (e o botão que o abriu); um clique fora dele o fecha.
+  const corpoAberto = $('.corpo-janela.painel-aberto');
+  if (corpoAberto && !e.target.closest('.painel-nav, [data-nav=painel]')) corpoAberto.classList.remove('painel-aberto');
   if (e.target.closest('.cabecalho-app [data-nav=painel]')) {
     // Janela estreita: o painel (escondido ou só com ícones) abre por cima do conteúdo. Larga: recolhe aos ícones.
     const corpo = $('.corpo-janela');
@@ -528,6 +531,13 @@ document.addEventListener('click', (e) => {
   // No celular o painel abre por cima do conteúdo e fecha ao escolher um item.
   if (e.target.closest('.painel-nav a')) $('.corpo-janela')?.classList.remove('painel-aberto');
 });
+document.addEventListener('keydown', (e) => {
+  const corpo = $('.corpo-janela.painel-aberto');
+  if (e.key !== 'Escape' || !corpo || document.querySelector('dialog[open]')) return;
+  corpo.classList.remove('painel-aberto');
+  $('.cabecalho-app [data-nav=painel]')?.focus();
+});
+
 // Alt + setas, como no Explorador: voltar, avançar e subir um nível (sem botões na barra; só o atalho).
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.shiftKey || !S.eu) return;
@@ -579,14 +589,22 @@ window.addEventListener('hashchange', agendarTituloGuia);
 // A área que rola: só o conteúdo, como numa janela do Windows (o cabeçalho e o painel ficam parados).
 const rolagem = () => $('#area-rolagem') || document.scrollingElement;
 
+// O cabeçalho fica sobre o conteúdo (o painel de navegação ocupa a lateral esquerda inteira). No meio, #topo-pagina
+// recebe os controles da página: no Chat, o título da conversa, renomear, nova conversa e apagar.
 function cabecalho() {
   const navegar = (acao, rotulo, simbolo) =>
     `<button type="button" class="btn-barra" data-nav="${acao}" aria-label="${rotulo}" title="${rotulo}">${icone(simbolo)}</button>`;
-  return `<a class="pular" href="#principal">Pular para o conteúdo</a>
-    <header class="cabecalho-app"><div class="barra-cabecalho">
+  return `<header class="cabecalho-app"><div class="barra-cabecalho">
       <div class="botoes-navegacao">${navegar('painel', 'Mostrar ou ocultar o painel de navegação', 'menu')}</div>
+      <div class="topo-pagina" id="topo-pagina"></div>
       <div class="usuario">${menuPerfil()}</div>
     </div></header>`;
+}
+
+// Os controles do cabeçalho são da página aberta: saem ao trocar de página.
+function limparTopoPagina() {
+  const topo = $('#topo-pagina');
+  if (topo) topo.innerHTML = '';
 }
 
 function abrirControleTopo(botao, abrir) {
@@ -874,11 +892,13 @@ function telaEntrada(modo) {
 
 function montarCasca() {
   const recolhido = localStorage.getItem('viajud_nav_recolhido') ? ' painel-recolhido' : '';
-  $('#app').innerHTML = `${cabecalho()}<div class="corpo-janela${recolhido}">
+  $('#app').innerHTML = `<a class="pular" href="#principal">Pular para o conteúdo</a><div class="corpo-janela${recolhido}">
       <nav class="painel-nav nav" aria-label="Menu principal">${painelNavegacao()}</nav>
-      <div class="area-rolagem" id="area-rolagem"><div class="area-trabalho largura">
-        <main class="principal" id="principal" tabindex="-1"></main></div></div>
-    </div>${rodape()}`;
+      <div class="coluna-app">${cabecalho()}
+        <div class="area-rolagem" id="area-rolagem"><div class="area-trabalho largura">
+          <main class="principal" id="principal" tabindex="-1"></main></div></div>${rodape()}
+      </div>
+    </div>`;
   ligarAtalhoConteudo();
   // O título da janela acompanha a página (o número do processo só chega depois de carregar).
   new MutationObserver(agendarTituloGuia).observe($('#principal'), { childList: true, subtree: true });
@@ -943,6 +963,7 @@ function rota() {
       return;
     }
     fecharVisualizadores();
+    limparTopoPagina();
     S.pagina = 'processo';
     marcarModulo('intimacoes');
     document.title = 'Processo · Viajud';
@@ -958,6 +979,7 @@ function rota() {
     marcarSubmenus();
     return;
   }
+  limparTopoPagina();
   // Troca de seção na mesma página: não redesenha a tela, para manter pesquisa, filtros e campos ainda não salvos.
   if (p === 'intimacoes' && Object.hasOwn(NOME_SIS, area || '')) {
     if (anterior === 'intimacoes' && $('#tbody')) {

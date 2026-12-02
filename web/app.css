@@ -241,7 +241,7 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 
 /* ------------------------------------------------------- cabeçalho (header h-12, como nos blocos do shadcn) */
 .cabecalho-app { position: relative; z-index: 10; flex: none; background: var(--background); border-bottom: 1px solid var(--border); }
-.com-moldura .cabecalho-app { border-top: 1px solid var(--border); }
+.com-moldura :is(.cabecalho-app, .painel-nav) { border-top: 1px solid var(--border); }
 .barra-cabecalho { display: flex; align-items: center; gap: 8px; height: calc(var(--altura-cabecalho) - 1px); padding: 0 12px 0 8px; }
 .botoes-navegacao { position: relative; display: flex; align-items: center; gap: 2px; }
 .btn-barra { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-lg);
@@ -251,6 +251,11 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 .btn-barra:focus-visible { outline: none; border-color: var(--ring); box-shadow: var(--anel); }
 .btn-barra:disabled { background: transparent; opacity: .5; pointer-events: none; }
 .usuario { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
+/* Controles da página no cabeçalho (no Chat: título da conversa, renomear, nova conversa e apagar). */
+.topo-pagina { flex: 1; min-width: 0; display: flex; align-items: center; }
+.topo-pagina:empty { display: none; }
+.topo-pagina .chat-topo { flex: 1; min-width: 0; }
+.topo-pagina .chat-titulo { padding-left: 4px; }
 
 /* Menus suspensos (DropdownMenu). */
 .menu-topo { position: relative; }
@@ -280,6 +285,8 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 500; }
 
 /* ------------------------------------------------------- barra lateral (Sidebar) + conteúdo */
 .corpo-janela { position: relative; flex: 1; min-height: 0; display: flex; background: var(--background); }
+/* O painel ocupa a lateral esquerda inteira; o cabeçalho, o conteúdo e a barra de status ficam na coluna ao lado. */
+.coluna-app { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .painel-nav { flex: none; width: var(--largura-nav); padding: 8px; overflow: hidden auto; color: var(--sidebar-foreground); background: var(--sidebar);
   border-right: 1px solid var(--sidebar-border); transition: width .2s linear; }
 .linha-nav { position: relative; display: flex; align-items: center; gap: 2px; min-height: 32px; margin: 0 0 4px; border-radius: var(--radius-md);
@@ -1004,8 +1011,8 @@ dialog[open]::backdrop { animation: aparecer .1s ease-out both; }
   .corpo-janela:not(.painel-aberto) .linha-nav > .item-nav { justify-content: center; width: 32px; padding: 0; }
   .corpo-janela:not(.painel-aberto) .no-nav:has(.subnav [aria-current]) > .linha-nav { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
   /* Painel aberto por cima do conteúdo (Sheet do lado esquerdo). */
-  .corpo-janela.painel-aberto .painel-nav { position: absolute; z-index: 9; top: 0; bottom: 0; left: 0; width: 18rem; box-shadow: var(--shadow-lg); }
-  .corpo-janela.painel-aberto .area-rolagem { margin-left: var(--largura-nav-recolhido); }
+  .corpo-janela.painel-aberto .painel-nav { position: absolute; z-index: 11; top: 0; bottom: 0; left: 0; width: 18rem; box-shadow: var(--shadow-lg); }
+  .corpo-janela.painel-aberto .coluna-app { margin-left: var(--largura-nav-recolhido); }
 }
 @media (max-width: 980px) {
   .proc-grade, .peca-layout { grid-template-columns: minmax(0, 1fr); }
@@ -1052,7 +1059,7 @@ dialog[open]::backdrop { animation: aparecer .1s ease-out both; }
   .perfil > .gatilho-menu { padding: 0 4px; }
   .btn-barra { width: 40px; height: 40px; }
   .corpo-janela:not(.painel-aberto) .painel-nav { display: none; }
-  .corpo-janela.painel-aberto .area-rolagem { margin-left: 0; }
+  .corpo-janela.painel-aberto .coluna-app { margin-left: 0; }
   .area-trabalho { padding: 16px 14px 28px; }
   .area-trabalho:has(.barra-sel:not([hidden])) { padding-bottom: 72px; }
   .titulo-pagina { margin-bottom: 14px; gap: 10px; }
