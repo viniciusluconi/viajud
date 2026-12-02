@@ -63,6 +63,8 @@ RELER_APOS_RECONEXAO = {"listar", "coletar", "exportar"}
 # da sessão nem a atualização automática mexem no navegador.
 MANUAIS = {"tela", "clicar", "digitar", "tecla", "rolar", "ir_login"}
 MANUAL_S = 180
+ESPERA_REDE_MS = 4000           # teto da espera pela rede ociosa depois de cada navegação (ver _esperar)
+_TRAVA_DESEMPENHO = threading.Lock()
 
 PROIBIDO_PROJUDI = re.compile(r"intima|ci[eê]ncia|cumpr|prazo|peticion|protocol|assinar|excluir|renunc|juntad|habilit",
                               re.I)
@@ -95,7 +97,7 @@ RE_TELA_2FA = re.compile(r"autentica[çc][ãa]o (em |de )?(dois|duas|2) (fatores
                          r"authenticator|token de acesso|c[oó]digo gerado|c[oó]digo de 6 d[ií]gitos|2fa", re.I)
 RE_BOTAO_LOGIN = re.compile(r"^\s*(entrar|acessar|login|logar|confirmar|enviar|validar|verificar|continuar|"
                             r"prosseguir|autenticar|ok)\s*$", re.I)
-RE_LEMBRAR = re.compile(r"lembrar|confiar|confi[aá]vel|n[aã]o (solicitar|pedir|perguntar)|este (dispositivo|navegador|"
+RE_LEMBRAR = re.compile(r"lembrar|confiar|confi[aá]vel|n[aã]o (solicitar|pedir|perguntar|usar)|este (dispositivo|navegador|"
                         r"computador)|manter|mantenha|conectad", re.I)
 # Cobre também "CPF/CNPJ ou senha inválidos." e "Login ou senha incorretos." do SSO do TJPR, e as mensagens do
 # Keycloak quando a tela vem em inglês.
@@ -106,9 +108,10 @@ RE_RECUSA = re.compile(r"senha[^.\n]{0,20}(inv[aá]lid|incorret)|usu[aá]rio ou 
 # "Código autenticador inválido." do SSO do TJPR: a recusa é do código, não do usuário e da senha.
 RE_RECUSA_CODIGO = re.compile(r"c[oó]digo[^.\n]{0,40}inv[aá]lido|invalid (authenticator|verification|one.time) code",
                               re.I)
-# Prioridade na fila do navegador: protocolo, renúncia, consulta do evento e a tela manual não esperam coletas longas.
-PRIORIDADE = {"protocolar": 0, "renunciar": 0, "opcoes_peticao": 0, "tela": 0, "clicar": 0, "digitar": 0, "tecla": 0,
-              "rolar": 0, "ir_login": 0, "codigo_atual": 0}
+# Prioridade na fila do navegador: protocolo, renúncia, consulta do evento, consulta pedida no chat, teste do login e a
+# tela manual não esperam leituras longas de lista ou de autos (quem pediu está esperando na tela).
+PRIORIDADE = {"protocolar": 0, "renunciar": 0, "opcoes_peticao": 0, "buscar": 0, "testar": 0, "tela": 0, "clicar": 0,
+              "digitar": 0, "tecla": 0, "rolar": 0, "ir_login": 0, "codigo_atual": 0}
 RE_CONTA_BLOQUEADA = re.compile(r"conta[^.\n]{0,40}(desativad|desabilitad|bloquead|suspens)|"
                                 r"temporariamente (desativad|desabilitad|bloquead)", re.I)
 # Projudi (desde 2026): a página inicial pede para escolher o tipo de acesso; advogados entram pelo cartão
@@ -339,7 +342,8 @@ class Navegador:
     def agendar(self, nome, *args, progresso=None, **kwargs):
         """Põe o comando na fila. `progresso` recebe as mensagens só deste comando (não as de quem estiver antes)."""
         fut = concurrent.futures.Future()
-        self.fila.put((PRIORIDADE.get(nome, 1), next(self._ordem), (nome, args, kwargs, fut, progresso)))
+        # O instante da entrada na fila mede quanto o comando esperou por outro trabalho do mesmo tribunal.
+        self.fila.put((PRIORIDADE.get(nome, 1), next(self._ordem), (nome, args, kwargs, fut, progresso), time.monotonic()))
         return fut
 
     def _laco(self):
@@ -354,8 +358,11 @@ class Navegador:
                 continue
             self.ao_progresso = progresso
             self.estado.update(ocupado=True, tarefa=nome)
+            inicio, espera_fila, ok = time.monotonic(), time.monotonic() - item[3], False
+            self.espera_rede = 0.0
             try:
                 fut.set_result(self._rodar(nome, args, kwargs))
+                ok = True
             except Exception as e:  # noqa: BLE001
                 if not isinstance(e, ErroSistema):
                     traceback.print_exc()
@@ -366,6 +373,7 @@ class Navegador:
                 self.ao_progresso = None
                 self.ultimo_uso = time.time()
                 self.estado.update(ocupado=False, tarefa="")
+                self._registrar_desempenho(nome, time.monotonic() - inicio, espera_fila, ok)
 
     def _rodar(self, nome, args, kwargs):
         """Executa o comando. Numa leitura (lista, autos) que encontra a sessão caída no meio, refaz o login e repete
@@ -850,12 +858,35 @@ class Navegador:
             return None
 
     def _esperar(self, ms=15000):
+        """Espera a página carregar. A rede ociosa só até 4 s: as páginas do eproc mantêm conexões abertas (websocket,
+        avisos), e esperar por ela até o limite somava até 15 s a cada navegação."""
+        inicio = time.monotonic()
         try:
             self.page.wait_for_load_state("load", timeout=ms)
-            self.page.wait_for_load_state("networkidle", timeout=ms)
+            self.page.wait_for_load_state("networkidle", timeout=min(ms, ESPERA_REDE_MS))
         except Exception:
             pass
         time.sleep(0.8)
+        self.espera_rede = getattr(self, "espera_rede", 0.0) + time.monotonic() - inicio
+
+    def _registrar_desempenho(self, nome, duracao, espera_fila, ok):
+        """Uma linha por comando do navegador em diagnostico/desempenho.jsonl (as últimas 2000): quanto durou, quanto
+        esperou na fila do tribunal e quanto foi de espera por página. Mostra o que deixa o app lento."""
+        if nome in ("tela", "clicar", "digitar", "tecla", "rolar"):
+            return
+        try:
+            linha = json.dumps({"em": horario.agora().strftime("%Y-%m-%d %H:%M:%S"), "sistema": self.sistema,
+                                "comando": nome, "s": round(duracao, 1), "fila_s": round(espera_fila, 1),
+                                "paginas_s": round(getattr(self, "espera_rede", 0.0), 1), "ok": ok})
+            arquivo = DIAGNOSTICO / "desempenho.jsonl"
+            with _TRAVA_DESEMPENHO:
+                with arquivo.open("a", encoding="utf-8") as f:
+                    f.write(linha + "\n")
+                if arquivo.stat().st_size > 400_000:
+                    linhas = arquivo.read_text(encoding="utf-8").splitlines()[-2000:]
+                    arquivo.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        except Exception:  # noqa: BLE001 - medir nunca atrapalha o trabalho
+            pass
 
     def _visiveis(self, seletor, limite=12):
         achados = []

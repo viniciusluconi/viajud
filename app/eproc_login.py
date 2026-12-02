@@ -121,6 +121,9 @@ def _enviar(nav, campo, preenchimentos, apenas_usuario=False):
         raise ErroSistema("O eproc exibiu um campo de acesso fora do formulário de login.")
     botao = _botao(form)
     _conferir_destino(nav, campo, botao)
+    # "Mantenha-me conectado", "Não usar o 2FA neste dispositivo e navegador": a sessão e o dispositivo confiável ficam
+    # no perfil do Chromium, e o tribunal deixa de pedir login e código a cada vez.
+    nav._marcar_lembrar()
     with _VigiaEnvio(nav) as vigia:
         for controle, valor in preenchimentos:
             if vigia.enviado:
@@ -164,6 +167,7 @@ def _enviar_codigo(nav, frame, campo, totp):
         raise ErroSistema("O eproc exibiu um campo de acesso fora do formulário de login.")
     botao = _botao(form)
     _conferir_destino(nav, campo, botao)
+    nav._marcar_lembrar()       # antes dos dígitos: as caixas enviam o formulário sozinhas no último
     with _VigiaEnvio(nav) as vigia:
         nav._digitar_em_caixas(caixas, valor, vigia.enviado)
         if not vigia.enviado:

@@ -78,13 +78,18 @@ def main_teste():
                 if modo == "senha":
                     corpo = "<p>Usuário ou senha inválidos</p>"
                 else:
+                    # Como no eproc (01/12/2026): a caixa "Não usar o 2FA neste dispositivo e navegador" no formulário do código.
                     corpo = ('<form method="post" action="/otp"><label>Código do autenticador'
-                             '<input name="otp" type="password" autocomplete="one-time-code"></label><button>Verificar</button></form>')
+                             '<input name="otp" type="password" autocomplete="one-time-code"></label>'
+                             '<input type="checkbox" id="lembrar" name="lembrar_dispositivo" value="S">'
+                             '<label for="lembrar">Não usar o 2FA neste dispositivo e navegador</label>'
+                             '<button>Verificar</button></form>')
             elif url.path == "/otp":
                 if modo == "codigo":
                     corpo = "<p>Código de autenticação inválido</p>"
                 else:
                     assert dados.get("otp") == [sistemas.codigo_totp(CHAVE)]
+                    assert dados.get("lembrar_dispositivo") == ["S"], dados      # o dispositivo fica confiável
                     # O formulário anterior continua visível até o redirecionamento do SSO.
                     corpo = ('<form action="/duplicado"><input name="otp" type="password"><button>Verificar</button></form>'
                              f"<script>setTimeout(() => location.replace('{PAINEL}'), 800)</script>")
