@@ -37,6 +37,7 @@ struct PerfilView: View {
                     }
                 }
             }
+            PerfilEdicaoSecoes { Task { perfil = try? await app.api?.perfil() } }
             Section("Servidor") {
                 if let s = app.servidor {
                     LabeledContent("Endereço", value: s.host() ?? s.absoluteString)
@@ -48,7 +49,7 @@ struct PerfilView: View {
                 LabeledContent("Versão do app", value: versaoApp)
             }
             Section {
-                Text("Configurações do escritório (tribunais, IA, equipe e certificado), protocolo e renúncia ficam na versão web.")
+                Text("As configurações do escritório (tribunais, IA, geração, equipe e certificado) ficam no menu › Configurações.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

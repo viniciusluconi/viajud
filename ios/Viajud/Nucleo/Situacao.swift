@@ -118,7 +118,7 @@ enum Busca {
     static func aceita(_ p: Processo, termo: String) -> Bool {
         let t = normalizar(termo)
         if t.isEmpty { return true }
-        var campos = [p.numero, p.partes ?? "", p.resumo?.providencia ?? "", p.bloqueadoNome ?? ""]
+        var campos = [p.numero, p.partes ?? "", p.resumo?.providencia ?? "", p.bloqueadoNome ?? "", p.classeExibida, p.juizoExibido]
         for i in p.intimacoes {
             campos += [i.evento ?? "", i.partes ?? "", i.destino ?? "", i.classe ?? "", i.assunto ?? ""]
         }

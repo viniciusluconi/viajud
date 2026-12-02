@@ -26,7 +26,24 @@ struct ProcessoView: View {
     @State private var aviso: String?
     @State private var ajustando = false
     @State private var editandoOrientacao = false
+    @State private var protocolando = false
+    /// Aviso do protocolo, mostrado depois que a folha fecha (dois alertas/folhas ao mesmo tempo se perdem).
+    @State private var avisoProtocolo: String?
+    @State private var alvoRenuncia: AlvoRenuncia?
+    @State private var alvoConferencia: AlvoConferencia?
     @State private var ocupado = false
+
+    /// Renúncia a abrir: a intimação do Projudi (`chave`) ou, no eproc (nil), todos os prazos do processo.
+    private struct AlvoRenuncia: Identifiable {
+        let id = UUID()
+        let chave: String?
+    }
+
+    private struct AlvoConferencia: Identifiable {
+        let id = UUID()
+        let registro: RegistroProtocolo
+        let renunciaProjudi: Bool
+    }
 
     var body: some View {
         Group {
@@ -69,11 +86,45 @@ struct ProcessoView: View {
                 }
             }
         }
+        .sheet(isPresented: $protocolando, onDismiss: {
+            if let mensagem = avisoProtocolo {
+                avisoProtocolo = nil
+                aviso = mensagem
+                Task { await carregar() }
+            }
+        }) {
+            if let d = detalhe {
+                ProtocoloView(processo: d.processo) { mensagem in avisoProtocolo = mensagem }
+                .environment(app)
+            }
+        }
+        .sheet(item: $alvoRenuncia, onDismiss: mostrarAvisoDaFolha) { alvo in
+            if let d = detalhe {
+                RenunciaView(processo: d.processo, chave: alvo.chave) { mensagem in avisoProtocolo = mensagem }
+                    .environment(app)
+            }
+        }
+        .sheet(item: $alvoConferencia, onDismiss: mostrarAvisoDaFolha) { alvo in
+            if let d = detalhe {
+                ConferenciaView(processo: d.processo, registro: alvo.registro, renunciaProjudi: alvo.renunciaProjudi) { mensagem in
+                    avisoProtocolo = mensagem
+                }
+                .environment(app)
+            }
+        }
         .alert("Viajud", isPresented: Binding(get: { aviso != nil }, set: { if !$0 { aviso = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(aviso ?? "")
         }
+    }
+
+    private func mostrarAvisoDaFolha() {
+        if let mensagem = avisoProtocolo {
+            avisoProtocolo = nil
+            aviso = mensagem
+        }
+        Task { await carregar() }
     }
 
     // MARK: conteúdo
@@ -93,7 +144,12 @@ struct ProcessoView: View {
             switch aba {
             case .analise: AnaliseSecoes(detalhe: d, editarOrientacao: { editandoOrientacao = true })
             case .peca: PecaSecoes(detalhe: d, ajustar: { ajustando = true }, podeAjustar: podeMexer(d.processo))
-            case .intimacoes: IntimacoesSecoes(detalhe: d)
+            case .intimacoes:
+                IntimacoesSecoes(detalhe: d, podeMexer: podeMexer(d.processo) && !Situacao.emAndamento(d.processo),
+                                 eu: app.usuario, renunciar: { chave in alvoRenuncia = AlvoRenuncia(chave: chave) },
+                                 conferir: { registro, renunciaProjudi in
+                                     alvoConferencia = AlvoConferencia(registro: registro, renunciaProjudi: renunciaProjudi)
+                                 })
             case .autos: AutosSecoes(detalhe: d)
             }
         }
@@ -116,6 +172,10 @@ struct ProcessoView: View {
                 }
                 if let partes = partes(d) {
                     Text(partes).font(.subheadline)
+                }
+                let classeJuizo = [p.classeExibida, p.juizoExibido].filter { !$0.isEmpty }
+                if !classeJuizo.isEmpty {
+                    Text(classeJuizo.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                 }
                 HStack {
                     SeloSituacao(estado: estado)
@@ -140,8 +200,11 @@ struct ProcessoView: View {
             .padding(.vertical, 4)
             if let acao = proximaAcao(p) {
                 Button(action: acao.executar) {
-                    Label(acao.titulo, systemImage: acao.icone).frame(maxWidth: .infinity)
+                    Label(acao.titulo, systemImage: acao.icone)
+                        .labelStyle(.titleAndIcon)
+                        .frame(maxWidth: .infinity)
                 }
+                // Botão com borda dentro da lista: no estilo automático o iOS mostra só o texto do Label.
                 .buttonStyle(.borderedProminent)
                 .disabled(ocupado)
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -202,13 +265,28 @@ struct ProcessoView: View {
                     Label("Cancelar", systemImage: "xmark.circle")
                 }
             }
+            if podeProtocolar(p) {
+                Divider()
+                Button {
+                    protocolando = true
+                } label: {
+                    Label(Sistemas.ehEproc(p.sistema) ? "Protocolar no eproc" : "Assinar e protocolar no Projudi",
+                          systemImage: "signature")
+                }
+            }
+            if let renuncia = opcaoRenuncia(p) {
+                Button {
+                    renuncia.executar()
+                } label: {
+                    Label(renuncia.titulo, systemImage: renuncia.icone)
+                }
+            }
             if let servidor = app.servidor {
                 Divider()
                 Button {
                     abrirURL(Servidor.web(servidor, fragmento: "processo/\(p.id)"))
                 } label: {
-                    Label(Sistemas.ehEproc(p.sistema) ? "Protocolar no eproc (versão web)" : "Protocolar ou renunciar (versão web)",
-                          systemImage: "safari")
+                    Label("Abrir na versão web", systemImage: "safari")
                 }
             }
         } label: {
@@ -226,6 +304,13 @@ struct ProcessoView: View {
     }
 
     private func proximaAcao(_ p: Processo) -> Acao? {
+        // Resultado incerto: a conferência vem antes de qualquer outra ação (como na web).
+        if p.temProtocoloIncerto || p.temRenunciaIncerta {
+            let renuncia = p.temRenunciaIncerta || (p.renunciaEproc?.atual == true && p.estadoProtocolo == "incerto")
+            return Acao(titulo: renuncia ? "Conferir renúncia" : "Conferir protocolo", icone: "checklist") {
+                aba = .intimacoes
+            }
+        }
         guard podeMexer(p), !Situacao.emAndamento(p), p.protocolo == nil else { return nil }
         let estado = Situacao.estado(p)
         if p.versao == 0 || ["nova", "erro", "cancelado"].contains(estado) {
@@ -233,13 +318,44 @@ struct ProcessoView: View {
                 Task { await processar(p, modo: "gerar") }
             }
         }
-        if estado == "concluido", let servidor = app.servidor {
+        if podeProtocolar(p) {
             return Acao(titulo: Sistemas.ehEproc(p.sistema) ? "Protocolar no eproc" : "Assinar e protocolar no Projudi",
                         icone: "signature") {
-                abrirURL(Servidor.web(servidor, fragmento: "processo/\(p.id)"))
+                protocolando = true
             }
         }
-        return nil
+        return opcaoRenuncia(p)
+    }
+
+    /// Renúncia disponível (mesma regra de acoesDoProcesso em web/app.js). Projudi com uma intimação: renuncia; com
+    /// várias, leva à aba Intimações, onde cada prazo tem o próprio botão. eproc: todos os prazos de uma vez.
+    private func opcaoRenuncia(_ p: Processo) -> Acao? {
+        guard podeMexer(p), !Situacao.emAndamento(p) else { return nil }
+        if Sistemas.ehEproc(p.sistema) {
+            guard p.renunciaEproc?.pode == true else { return nil }
+            return Acao(titulo: p.intimacoes.count > 1 ? "Renunciar prazos" : "Renunciar prazo", icone: "calendar.badge.minus") {
+                alvoRenuncia = AlvoRenuncia(chave: nil)
+            }
+        }
+        let disponiveis = p.renunciaAtos.filter(\.pode)
+        guard !disponiveis.isEmpty else { return nil }
+        if p.intimacoes.count == 1, let ato = disponiveis.first {
+            return Acao(titulo: "Renunciar prazo", icone: "calendar.badge.minus") {
+                alvoRenuncia = AlvoRenuncia(chave: ato.chave)
+            }
+        }
+        return Acao(titulo: disponiveis.count > 1 ? "Renunciar prazos" : "Renunciar prazo", icone: "calendar.badge.minus") {
+            aba = .intimacoes
+        }
+    }
+
+    /// Peça pronta e sem protocolo (ou com protocolo que falhou). As demais regras ficam com o servidor, que responde
+    /// na conferência com o motivo quando o processo não pode ser protocolado.
+    private func podeProtocolar(_ p: Processo) -> Bool {
+        let estado = Situacao.estado(p)
+        return podeMexer(p) && !Situacao.emAndamento(p) && p.protocolo == nil && p.peca != nil
+            && ["concluido", "falhou"].contains(estado)
+            && !(Sistemas.ehEproc(p.sistema) && p.temProtocoloIncerto)
     }
 
     private func podeMexer(_ p: Processo) -> Bool {
@@ -460,6 +576,10 @@ struct PecaSecoes: View {
 
 struct IntimacoesSecoes: View {
     let detalhe: DetalheProcesso
+    var podeMexer = false
+    var eu: Usuario?
+    var renunciar: (String) -> Void = { _ in }
+    var conferir: (RegistroProtocolo, Bool) -> Void = { _, _ in }
 
     var body: some View {
         let p = detalhe.processo
@@ -468,7 +588,7 @@ struct IntimacoesSecoes: View {
             if p.intimacoes.isEmpty {
                 Text("Nenhuma intimação na lista do tribunal.").foregroundStyle(.secondary)
             }
-            ForEach(Array(p.intimacoes.enumerated()), id: \.offset) { _, it in
+            ForEach(Array(p.intimacoes.enumerated()), id: \.offset) { k, it in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(it.evento ?? "(sem descrição)").font(.subheadline.weight(.semibold))
                     if projudi, let partes = it.partes { Text(partes).font(.footnote) }
@@ -480,31 +600,78 @@ struct IntimacoesSecoes: View {
                         LinhaInfo(rotulo: "Início do prazo", valor: Datas.dia(it.inicioPrazo))
                         LinhaInfo(rotulo: "Final do prazo", valor: Datas.dia(it.finalPrazo))
                         LinhaInfo(rotulo: "Destinatário", valor: it.destino)
-                        LinhaInfo(rotulo: "Classe", valor: it.classe)
+                        LinhaInfo(rotulo: "Classe", valor: it.classe.map { Formatacao.capitalizar($0) })
                         LinhaInfo(rotulo: "Assunto", valor: it.assunto)
-                        LinhaInfo(rotulo: "Juízo", valor: projudi ? nil : it.juizo)
+                        LinhaInfo(rotulo: "Juízo", valor: projudi ? nil : p.juizoExibido)
                     }
                     .font(.footnote)
+                    if projudi, k < p.renunciaAtos.count {
+                        renunciaDoAto(p.renunciaAtos[k], varias: p.intimacoes.count > 1)
+                    }
                 }
                 .padding(.vertical, 2)
             }
         }
-        let registros = detalhe.protocolos + detalhe.renuncias.filter { $0.estado != nil }
+        let renunciasProjudi = detalhe.renuncias.filter { $0.estado != nil }
+        let registros = detalhe.protocolos.map { ($0, false) } + renunciasProjudi.map { ($0, true) }
         if !registros.isEmpty {
             Section("Protocolos e renúncias") {
-                ForEach(Array(registros.enumerated()), id: \.offset) { _, t in
+                ForEach(Array(registros.enumerated()), id: \.offset) { _, par in
+                    let (t, renunciaProjudi) = par
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(t.recibo.map { "Protocolo \($0)" } ?? (t.estado ?? "")).font(.subheadline.weight(.medium))
+                            Text(titulo(t, renunciaProjudi: renunciaProjudi)).font(.subheadline.weight(.medium))
                             Spacer()
                             if let v = t.versao { Text("v\(v)").font(.caption).foregroundStyle(.secondary) }
                         }
+                        if let e = t.evento, !e.isEmpty, !projudi { Text(e).font(.caption).foregroundStyle(.secondary) }
                         if let m = t.mensagem, !m.isEmpty { Text(m).font(.footnote) }
                         Text([t.usuario, Datas.instante(t.atualizadoEm)].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
+                        if t.estado == "incerto" && (t.usuarioId == nil || t.usuarioId == eu?.id || eu?.admin == true) {
+                            Button {
+                                conferir(t, renunciaProjudi)
+                            } label: {
+                                Label(renunciaProjudi || t.renuncia ? "Conferir renúncia" : "Conferir protocolo",
+                                      systemImage: "checklist").labelStyle(.titleAndIcon)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("conferirRegistro")
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private func titulo(_ t: RegistroProtocolo, renunciaProjudi: Bool) -> String {
+        if let recibo = t.recibo {
+            if renunciaProjudi { return "Prazo renunciado · protocolo \(recibo)" }
+            return t.renuncia ? "\(recibo) no eproc · prazo renunciado" : "Protocolo \(recibo)"
+        }
+        switch t.estado {
+        case "incerto": return renunciaProjudi || t.renuncia ? "Conferir renúncia" : "Conferir protocolo"
+        case "falhou": return renunciaProjudi || t.renuncia ? "Falha na renúncia" : "Falha no protocolo"
+        case "preparando", "enviando": return renunciaProjudi || t.renuncia ? "Renúncia em andamento" : "Protocolo em andamento"
+        default: return t.estado ?? ""
+        }
+    }
+
+    @ViewBuilder
+    private func renunciaDoAto(_ ato: AtoRenuncia, varias: Bool) -> some View {
+        if let recibo = ato.recibo {
+            Label("Prazo renunciado · protocolo \(recibo)", systemImage: "checkmark.seal.fill")
+                .font(.footnote).foregroundStyle(.green)
+        } else if ato.estado == "preparando" || ato.estado == "enviando" {
+            Label(ato.mensagem ?? "Renúncia em andamento.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary)
+        } else if ato.pode && podeMexer && varias {
+            Button {
+                renunciar(ato.chave)
+            } label: {
+                Label("Renunciar este prazo", systemImage: "calendar.badge.minus").labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("renunciarEstePrazo")
         }
     }
 

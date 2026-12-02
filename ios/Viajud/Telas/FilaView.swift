@@ -353,8 +353,16 @@ struct LinhaProcesso: View {
                 Spacer(minLength: 4)
                 SeloSituacao(estado: Situacao.estado(p))
             }
-            if let partes = p.partes {
-                Text(partes).font(.subheadline).lineLimit(2)
+            // Como na web: a classe (no Projudi sem autos baixados, a parte) e o juízo por extenso com a UF.
+            let classe = p.classeExibida
+            if !classe.isEmpty {
+                Text(classe).font(.subheadline).lineLimit(2)
+            } else if let partes = p.partes {
+                Text(Formatacao.capitalizar(partes)).font(.subheadline).lineLimit(2)
+            }
+            let juizo = p.juizoExibido
+            if !juizo.isEmpty {
+                Text(juizo).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
             if let providencia = p.resumo?.providencia, !providencia.isEmpty {
                 Text(providencia).font(.footnote).foregroundStyle(.secondary).lineLimit(2)

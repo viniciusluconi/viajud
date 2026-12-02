@@ -10,7 +10,7 @@ import UIKit
 @Observable
 final class Navegacao {
     enum Destino: Hashable {
-        case chat, intimacoes, perfil
+        case chat, intimacoes, calculos, aprendizado, configuracoes, perfil
     }
 
     var destino: Destino = .chat
@@ -110,6 +110,18 @@ struct PrincipalView: View {
             NavigationStack {
                 FilaView().toolbar { botaoPainel }
             }
+        case .calculos:
+            NavigationStack {
+                CalculosView().toolbar { botaoPainel }
+            }
+        case .aprendizado:
+            NavigationStack {
+                AprendizadoView().toolbar { botaoPainel }
+            }
+        case .configuracoes:
+            NavigationStack {
+                ConfiguracoesView().toolbar { botaoPainel }
+            }
         case .perfil:
             NavigationStack {
                 PerfilView().toolbar { botaoPainel }
@@ -143,6 +155,7 @@ struct BotaoPainel: View {
 /// O painel: nova conversa, as telas do app, a busca e a lista de conversas, e o usuário no rodapé.
 struct PainelLateralView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var abrirURL
     let nav: Navegacao
 
     @State private var busca = ""
@@ -172,8 +185,33 @@ struct PainelLateralView: View {
 
             VStack(spacing: 2) {
                 item("Chat", icone: "bubble.left.and.bubble.right", destino: .chat, id: "painel-chat")
+                    .contextMenu {
+                        Button { nav.abrirConversa(nil, app: app) } label: { Label("Nova conversa", systemImage: "square.and.pencil") }
+                        Button { nav.ir(.chat) } label: { Label("Abrir o chat", systemImage: "arrow.right") }
+                    }
                 item("Intimações", icone: "tray.full", destino: .intimacoes, id: "painel-intimacoes")
-                item("Perfil e configurações", icone: "person.crop.circle", destino: .perfil, id: "painel-perfil")
+                    .contextMenu {
+                        Button { nav.ir(.intimacoes) } label: { Label("Abrir as intimações", systemImage: "arrow.right") }
+                        Button {
+                            Task {
+                                do { try await app.api?.atualizarFila(sistemas: nil); nav.lista.aviso = "Atualizando as listas dos tribunais…" }
+                                catch { nav.lista.aviso = error.localizedDescription }
+                            }
+                        } label: { Label("Atualizar todas as listas", systemImage: "arrow.clockwise") }
+                        Button { nav.ir(.configuracoes) } label: { Label("Configurar acesso aos tribunais", systemImage: "gearshape") }
+                    }
+                item("Cálculos", icone: "function", destino: .calculos, id: "painel-calculos")
+                item("Aprendizado", icone: "book", destino: .aprendizado, id: "painel-aprendizado")
+                item("Configurações", icone: "gearshape", destino: .configuracoes, id: "painel-configuracoes")
+                    .contextMenu {
+                        Button { nav.ir(.configuracoes) } label: { Label("Abrir as configurações", systemImage: "arrow.right") }
+                        if let servidor = app.servidor {
+                            Button { abrirURL(Servidor.web(servidor, fragmento: "configuracoes")) } label: {
+                                Label("Abrir na versão web", systemImage: "safari")
+                            }
+                        }
+                    }
+                item("Perfil", icone: "person.crop.circle", destino: .perfil, id: "painel-perfil")
             }
             .padding(.horizontal, 8)
 
@@ -321,6 +359,20 @@ struct PainelLateralView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("conversa-\(c.id)")
         .contextMenu {
+            Button {
+                nav.abrirConversa(c.id, app: app)
+            } label: {
+                Label("Abrir", systemImage: "arrow.right")
+            }
+            if let servidor = app.servidor {
+                Button {
+                    UIPasteboard.general.string = Servidor.web(servidor, fragmento: "chat/\(c.id)").absoluteString
+                    nav.lista.aviso = "Link da conversa copiado."
+                } label: {
+                    Label("Copiar link", systemImage: "link")
+                }
+            }
+            Divider()
             Button {
                 alvoRenomear = c
                 novoTitulo = c.titulo
