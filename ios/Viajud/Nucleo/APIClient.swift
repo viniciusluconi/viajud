@@ -134,6 +134,53 @@ final class APIClient: @unchecked Sendable {
         try await enviar("POST", "/api/processos/\(id)/ajustar", corpo: ["adendo": adendo, "salvar_regra": salvarRegra])
     }
 
+    // MARK: protocolo (Projudi)
+
+    func previaProtocoloProjudi(_ id: Int) async throws -> PreviaProjudi {
+        try await enviar("POST", "/api/fila/projudi/protocolos/previa", corpo: ["ids": [id]])
+    }
+
+    /// Lê o catálogo de movimentos no Projudi (o servidor abre o tribunal: até 90 s).
+    func catalogoProjudi(_ id: Int) async throws -> CatalogoProjudi {
+        try await enviar("POST", "/api/fila/projudi/protocolos/catalogo", corpo: ["id": id], tempoLimite: 150)
+    }
+
+    /// Põe o protocolo na fila do servidor, que assina os PDFs com o certificado da equipe e cumpre a intimação.
+    /// `anexos`: os PDFs do aparelho já enviados (token) com a descrição; vão ao Projudi com o tipo «Outros».
+    func protocolarProjudi(id: Int, versao: Int, assinatura: String, tipo: String, catalogoToken: String,
+                           urgente: Bool, digital: String,
+                           anexos: [(token: String, descricao: String)] = []) async throws -> ResultadoProtocoloProjudi {
+        let item: [String: Any] = ["id": id, "versao": versao, "assinatura": assinatura, "tipo": tipo,
+                                   "catalogo_token": catalogoToken, "urgente": urgente,
+                                   "anexos": anexos.map { ["token": $0.token, "descricao": $0.descricao] }]
+        return try await enviar("POST", "/api/fila/projudi/protocolos", corpo: ["itens": [item], "digital": digital])
+    }
+
+    /// Sobe um PDF do aparelho para o protocolo do Projudi e devolve o token usado no pedido.
+    func enviarAnexoProjudi(_ id: Int, nome: String, dados: Data) async throws -> AnexoEnviado {
+        try await enviarFormulario("/api/processos/\(id)/protocolo/anexos", campos: [],
+                                   arquivos: [(campo: "arquivo", nome: nome, dados: dados)])
+    }
+
+    // MARK: protocolo (eproc)
+
+    func previaProtocoloEproc(_ id: Int) async throws -> PreviaEproc {
+        try await enviar("POST", "/api/fila/eproc/protocolos/previa", corpo: ["ids": [id]])
+    }
+
+    /// Consulta no eproc os prazos, os tipos de documento e os sigilos do evento (o servidor espera até 300 s).
+    func opcoesEproc(_ id: Int, versao: Int, assinatura: String, evento: String) async throws -> OpcoesEproc {
+        try await enviar("POST", "/api/processos/\(id)/eproc/opcoes",
+                         corpo: ["versao": versao, "assinatura": assinatura, "evento": evento], tempoLimite: 330)
+    }
+
+    /// `pedido`: o JSON de `app/eproc.py` (Pedido). `anexos`: os PDFs escolhidos no aparelho, na ordem do pedido.
+    func protocolarEproc(_ id: Int, pedido: [String: Any], anexos: [(nome: String, dados: Data)]) async throws {
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: pedido), as: UTF8.self)
+        let _: RespostaOK = try await enviarFormulario("/api/processos/\(id)/eproc/protocolar", campos: [("pedido", json)],
+                                                       arquivos: anexos.map { (campo: "anexos", nome: $0.nome, dados: $0.dados) })
+    }
+
     // MARK: arquivos
 
     /// Arquivo gerado (peça, demonstrativo, relatório, pacote), em `/api/arquivos/<caminho>?ver=1`.
@@ -161,15 +208,54 @@ final class APIClient: @unchecked Sendable {
         return try decodificar(try await executar(pedido, avisarExpirada: true))
     }
 
+    /// `tempoLimite`: as consultas que abrem o tribunal no servidor (catálogo do Projudi, opções do eproc) demoram mais.
     func enviar<T: Decodable>(_ metodo: String, _ caminho: String, corpo: [String: Any],
-                              avisarExpirada: Bool = true) async throws -> T {
+                              avisarExpirada: Bool = true, tempoLimite: TimeInterval = 60) async throws -> T {
         var pedido = URLRequest(url: url(caminhoCodificado: caminho, consulta: []))
         pedido.httpMethod = metodo
         pedido.setValue("1", forHTTPHeaderField: "X-Viajud")
         pedido.setValue("application/json", forHTTPHeaderField: "Content-Type")
         pedido.setValue("application/json", forHTTPHeaderField: "Accept")
         pedido.httpBody = try JSONSerialization.data(withJSONObject: corpo)
+        pedido.timeoutInterval = tempoLimite
         return try decodificar(try await executar(pedido, avisarExpirada: avisarExpirada))
+    }
+
+    /// Formulário multipart (`multipart/form-data`): campos de texto e arquivos.
+    func enviarFormulario<T: Decodable>(_ caminho: String, campos: [(String, String)],
+                                        arquivos: [(campo: String, nome: String, dados: Data)],
+                                        tempoLimite: TimeInterval = 120) async throws -> T {
+        let fronteira = "ViajudFronteira" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        var corpo = Data()
+        func linha(_ texto: String) { corpo.append(Data((texto + "\r\n").utf8)) }
+        func aspas(_ texto: String) -> String {
+            texto.replacingOccurrences(of: "\"", with: "%22")
+                .replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+        }
+        for (nome, valor) in campos {
+            linha("--" + fronteira)
+            linha("Content-Disposition: form-data; name=\"\(aspas(nome))\"")
+            linha("Content-Type: text/plain; charset=utf-8")
+            linha("")
+            linha(valor)
+        }
+        for a in arquivos {
+            linha("--" + fronteira)
+            linha("Content-Disposition: form-data; name=\"\(aspas(a.campo))\"; filename=\"\(aspas(a.nome))\"")
+            linha("Content-Type: application/pdf")
+            linha("")
+            corpo.append(a.dados)
+            linha("")
+        }
+        linha("--" + fronteira + "--")
+        var pedido = URLRequest(url: url(caminhoCodificado: caminho, consulta: []))
+        pedido.httpMethod = "POST"
+        pedido.setValue("1", forHTTPHeaderField: "X-Viajud")
+        pedido.setValue("multipart/form-data; boundary=" + fronteira, forHTTPHeaderField: "Content-Type")
+        pedido.setValue("application/json", forHTTPHeaderField: "Accept")
+        pedido.httpBody = corpo
+        pedido.timeoutInterval = tempoLimite
+        return try decodificar(try await executar(pedido, avisarExpirada: true))
     }
 
     private func decodificar<T: Decodable>(_ dados: Data) throws -> T {
@@ -181,8 +267,6 @@ final class APIClient: @unchecked Sendable {
     }
 
     private func executar(_ pedido: URLRequest, avisarExpirada: Bool) async throws -> Data {
-        var pedido = pedido
-        pedido.timeoutInterval = 60
         let dados: Data
         let resposta: URLResponse
         do {

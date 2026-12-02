@@ -146,7 +146,14 @@ final class FluxoUITests: XCTestCase {
         abrirNoPainel("painel-perfil")
         XCTAssertTrue(app.staticTexts["nomeUsuario"].waitForExistence(timeout: 10))
         foto("09-perfil")
-        app.buttons["botaoSair"].tap()
+        // O perfil ficou mais longo (dados, senha e sessões editáveis): o Sair fica mais abaixo na lista.
+        let sair = app.buttons["botaoSair"]
+        var tentativas = 0
+        while !(sair.exists && sair.isHittable) && tentativas < 6 {
+            app.swipeUp()
+            tentativas += 1
+        }
+        sair.tap()
         let confirmar = app.buttons["confirmarSair"].firstMatch
         if confirmar.waitForExistence(timeout: 5) {
             confirmar.tap()

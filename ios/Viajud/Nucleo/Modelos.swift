@@ -192,12 +192,18 @@ struct Processo: Decodable, Hashable, Identifiable {
     var temOrientacao = false
     var resumo: ResumoAnalise?
     var arquivos: [Arquivo] = []
+    /// Classe e juízo da capa coletada (app/capa.py).
+    var capa: CapaProcesso?
+    /// eproc: renúncia ao prazo disponível e se o protocolo atual é uma renúncia.
+    var renunciaEproc: RenunciaEprocResumo?
+    /// Projudi: a renúncia de cada intimação, na ordem de `intimacoes`.
+    var renunciaAtos: [AtoRenuncia] = []
 
     enum CodingKeys: String, CodingKey {
         case id, sistema, numero, intimacoes, status, mensagem, estadoProtocolo, protocolo, mensagemProtocolo,
              estadoRenuncia, prazoCorrendo, temProtocoloIncerto, temRenunciaIncerta, somenteLista, bloqueadoPor,
              bloqueadoNome, bloqueadoEm, atualizadoEm, versao, novaIntimacao, analiseAtual, temColeta, temOrientacao,
-             resumo, arquivos
+             resumo, arquivos, capa, renunciaEproc, renunciaAtos
     }
 
     init(id: Int, sistema: String, numero: String, status: String = "nova") {
@@ -234,9 +240,31 @@ struct Processo: Decodable, Hashable, Identifiable {
         temOrientacao = c.booleano(.temOrientacao)
         resumo = try? c.decodeIfPresent(ResumoAnalise.self, forKey: .resumo)
         arquivos = c.lista(.arquivos)
+        capa = try? c.decodeIfPresent(CapaProcesso.self, forKey: .capa)
+        renunciaEproc = try? c.decodeIfPresent(RenunciaEprocResumo.self, forKey: .renunciaEproc)
+        renunciaAtos = c.lista(.renunciaAtos)
     }
 
     var peca: Arquivo? { arquivos.first(where: \.ehPeca) }
+
+    /// Classe para a lista e o cabeçalho (como na web: a da capa ou, no eproc, a da lista do tribunal).
+    var classeExibida: String {
+        let projudi = !Sistemas.ehEproc(sistema)
+        return Formatacao.capitalizar(capa?.classe ?? (projudi ? nil : intimacoes.first?.classe))
+    }
+
+    /// Juízo por extenso com a UF ("3º Juizado Especial Cível… de Cascavel/PR").
+    var juizoExibido: String {
+        var bruto: String? = capa?.juizo
+        if bruto == nil, let primeiro = intimacoes.first {
+            if Sistemas.ehEproc(sistema) {
+                bruto = primeiro.juizo
+            } else if primeiro.linhas.count > 1 {
+                bruto = primeiro.linhas[1]
+            }
+        }
+        return Formatacao.juizo(bruto, sistema: sistema)
+    }
 
     /// Partes do processo: as da análise, se houver, ou as da intimação.
     var partes: String? {
@@ -343,11 +371,18 @@ struct RegistroProtocolo: Decodable, Hashable, Identifiable {
     var usuario: String?
     var atualizadoEm: String?
     var versao: Int?
+    var usuarioId: Int?
+    /// eproc: o registro é uma renúncia ao prazo (e não uma petição).
+    var renuncia: Bool
 
-    enum CodingKeys: String, CodingKey { case id, estado, recibo, mensagem, tipo, evento, usuario, atualizadoEm, versao }
+    enum CodingKeys: String, CodingKey {
+        case id, estado, recibo, mensagem, tipo, evento, usuario, atualizadoEm, versao, usuarioId, renuncia
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        usuarioId = c.inteiro(.usuarioId)
+        renuncia = c.booleano(.renuncia)
         id = c.inteiro(.id) ?? 0
         estado = c.texto(.estado)
         recibo = c.texto(.recibo)
