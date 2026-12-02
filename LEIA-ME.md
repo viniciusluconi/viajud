@@ -188,7 +188,7 @@ Ficam à vista: demonstrativo de cálculo, pesquisa na internet, índice padrão
 - **Limite de texto enviado por inteiro à IA:** padrão 200.000 caracteres. Os documentos que passarem do limite ficam em arquivo, listados no pacote.
 - **OCR:** "Ler documentos escaneados" (ligado por padrão) e "Páginas escaneadas lidas por processo" (padrão 300). A instalação e a atualização instalam o `tesseract-ocr` com o idioma português.
 - **Análises ao mesmo tempo:** padrão 2. Vale depois de reiniciar o serviço. Os números dessas opções são conferidos ao salvar.
-- **Demonstrativo de cálculo:** no fim da peça e em arquivo próprio (padrão), só no fim da peça ou só em arquivo próprio.
+- **Demonstrativo de cálculo:** no fim da peça e em arquivo próprio (padrão), só no fim da peça ou só em arquivo próprio. Sempre sai sem o cabeçalho e o rodapé do timbrado: no fim da peça, começa numa página nova sem eles.
 
 ### Equipe e Meu perfil
 
@@ -257,7 +257,7 @@ Na mesa, **Peça pronta** identifica as peças concluídas que aguardam a próxi
 - **IPCA-15 × IPCA:** o art. 389, parágrafo único, do Código Civil fala em IPCA. O IPCA-15 é o padrão do escritório, mas dá para escolher IPCA (ou INPC) no cálculo e em Configurações. O demonstrativo cita o art. 389 só quando o índice for o IPCA.
 - O IPCA-15 de cada mês sai por volta do dia 25. Antes disso, o cálculo vai até o último índice publicado, e o demonstrativo informa isso.
 
-A tela **Cálculos** faz cálculos avulsos e gera o demonstrativo em PDF e DOCX com o timbrado.
+A tela **Cálculos** faz cálculos avulsos e gera o demonstrativo em PDF e DOCX, sem o cabeçalho e o rodapé do timbrado.
 
 ## Manutenção
 

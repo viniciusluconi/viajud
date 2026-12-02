@@ -28,6 +28,7 @@ import argparse, base64, datetime, os, re, shutil, subprocess, sys, tempfile, pa
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT, WD_ROW_HEIGHT_RULE
+from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
@@ -462,8 +463,21 @@ def encerramento(doc, cfg):
     bloco_assinatura(doc, cfg["assinatura"])
 
 
-def montar(blocos, cfg, modelo, destino_docx):
+def _secao_sem_timbrado(sec):
+    """Cabeçalho e rodapé vazios na seção (o demonstrativo de cálculo sai sem o timbrado)."""
+    for parte in (sec.header, sec.footer, sec.first_page_header, sec.first_page_footer,
+                  sec.even_page_header, sec.even_page_footer):
+        parte.is_linked_to_previous = False
+        for el in list(parte._element):
+            parte._element.remove(el)
+        parte._element.append(OxmlElement("w:p"))
+
+
+def montar(blocos, cfg, modelo, destino_docx, sem_timbrado=False):
     doc = Document(modelo)
+    if sem_timbrado:
+        for sec in doc.sections:
+            _secao_sem_timbrado(sec)
     corpo = doc.element.body
     for el in list(corpo):
         if el.tag != qn("w:sectPr"):
@@ -503,6 +517,10 @@ def montar(blocos, cfg, modelo, destino_docx):
         elif tipo in ("SEMRECUO", "RECUO"):
             escrever(paragrafo(doc, esquerda=RECUO if tipo == "RECUO" else None,
                                depois=Pt(0) if prox == tipo else BRANCO), texto)
+        elif tipo == "QUEBRA" and anexo and len(doc.sections) == 1:
+            # O demonstrativo anexado à peça começa numa seção nova, sem o cabeçalho e o rodapé do timbrado.
+            nova = doc.add_section(WD_SECTION.NEW_PAGE)
+            _secao_sem_timbrado(nova)
         elif tipo == "QUEBRA":
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
         elif tipo == "ESPACO":
@@ -579,6 +597,8 @@ def main():
     ap.add_argument("--sem-pdf", action="store_true")
     ap.add_argument("--previa", action="store_true")
     ap.add_argument("--modelo-com-campos", action="store_true")
+    ap.add_argument("--sem-timbrado", action="store_true",
+                    help="sem o cabeçalho e o rodapé do timbrado (demonstrativo de cálculo em arquivo próprio)")
     a = ap.parse_args()
 
     with open(a.entrada, encoding="utf-8") as fh:
@@ -600,7 +620,7 @@ def main():
     timbrado = localizar_timbrado(a.timbrado)
     modelo = obter_modelo(timbrado, tmp)
     docx = os.path.abspath(a.saida) + ".docx"
-    montar(blocos, cfg, modelo, docx)
+    montar(blocos, cfg, modelo, docx, sem_timbrado=a.sem_timbrado)
     print(f"Timbrado: {timbrado}")
     print(f"DOCX: {docx}")
     if not a.sem_pdf:

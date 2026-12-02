@@ -91,13 +91,16 @@ def soffice():
     return None
 
 
-def gerar(txt: Path, destino_sem_ext: Path):
-    """Roda o gerador do escritório. Devolve (código, stdout, stderr); código 2 = peça bloqueada."""
+def gerar(txt: Path, destino_sem_ext: Path, sem_timbrado=False):
+    """Roda o gerador do escritório. Devolve (código, stdout, stderr); código 2 = peça bloqueada.
+    sem_timbrado: sem o cabeçalho e o rodapé do timbrado (o demonstrativo de cálculo)."""
     env = os.environ.copy()
     so = soffice()
     if so:
         env["SOFFICE"] = so
     args = [sys.executable, str(GERADOR), str(txt), "--saida", str(destino_sem_ext), "--timbrado", str(TIMBRADO)]
+    if sem_timbrado:
+        args.append("--sem-timbrado")
     if not so:
         args.append("--sem-pdf")
     p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
@@ -116,7 +119,8 @@ def arquivos_gerados(destino_sem_ext: Path, tipo_base="peca"):
 
 
 def gerar_demonstrativo(resultado_calculo, nome_base, pasta_trabalho: Path):
-    """Demonstrativo em arquivo próprio (com local, data e assinaturas, sem 'Termos em que')."""
+    """Demonstrativo em arquivo próprio (com local, data e assinaturas, sem 'Termos em que'), sem o cabeçalho e o
+    rodapé do timbrado."""
     pasta = pasta_do_dia("Cálculos")
     pasta_trabalho.mkdir(parents=True, exist_ok=True)
     with _TRAVA_NOMES:
@@ -128,7 +132,7 @@ def gerar_demonstrativo(resultado_calculo, nome_base, pasta_trabalho: Path):
         arq.write(calculo.markup(resultado_calculo, anexo=False) + f"@DATA: {data_extenso()}\n")
     txt = Path(arq.name)
     try:
-        codigo, out, err = gerar(txt, pasta / nome)
+        codigo, out, err = gerar(txt, pasta / nome, sem_timbrado=True)
     finally:
         txt.unlink(missing_ok=True)
     if codigo != 0:

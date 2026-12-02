@@ -183,6 +183,35 @@ def test_markup_passa_no_gerador():
     assert cfg2["fecho"] == "nenhum" and not G.checar_protocolo(cfg2, blocos2)
 
 
+def test_demonstrativo_sem_timbrado():
+    """O demonstrativo sai sem o cabeçalho e o rodapé do timbrado: em arquivo próprio e anexado ao fim da peça."""
+    import tempfile
+    sistema = Path(__file__).resolve().parent.parent / "motor" / "sistema"
+    sys.path.insert(0, str(sistema))
+    import gerar_peticao as G
+    from docx import Document
+    r = C.calcular({"criterio": "legal", "data_calculo": "2026-11-21",
+                    "parcelas": [{"valor": 500, "data": "2024-05-10", "juros_desde": "2024-05-10"}]}, series())
+
+    def imagens(parte):
+        return len(parte._element.xpath(".//*[local-name()='drawing' or local-name()='pict']"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        modelo = G.obter_modelo(G.localizar_timbrado(str(sistema / "timbrado_oficial_base64_NAO_EXCLUIR.txt")), tmp)
+        peca = "@ENDERECAMENTO: Juízo\n@TITULO Cumprimento de sentença\nRequer o pagamento.\n@DATA: 21 de novembro de 2026\n"
+        cfg, blocos = G.ler_marcacao(peca + C.markup(r, anexo=True))
+        G.montar(blocos, cfg, modelo, f"{tmp}/peca.docx")
+        secoes = Document(f"{tmp}/peca.docx").sections
+        assert len(secoes) == 2
+        assert imagens(secoes[0].header) and imagens(secoes[0].footer), "a peça mantém o timbrado"
+        assert not imagens(secoes[1].header) and not imagens(secoes[1].footer), "o demonstrativo anexo sai sem timbrado"
+
+        cfg, blocos = G.ler_marcacao(C.markup(r, anexo=False) + "@DATA: 21 de novembro de 2026\n")
+        G.montar(blocos, cfg, modelo, f"{tmp}/dem.docx", sem_timbrado=True)
+        for sec in Document(f"{tmp}/dem.docx").sections:
+            assert not imagens(sec.header) and not imagens(sec.footer), "o demonstrativo avulso sai sem timbrado"
+
+
 def test_planilha_de_debitos():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "motor" / "sistema"))
     import gerar_peticao as G
