@@ -916,6 +916,20 @@ class Navegador:
             self._codigo = _scripts(self.sistema)
         self.page.evaluate("(c) => { (0, eval)(c); return true; }", self._codigo)
 
+    def _diagnostico_quadro(self, msg):
+        """Quadro oculto que estourou o tempo: grava a página em que parou e o que a guarda barrou."""
+        try:
+            q = self.page.evaluate("() => { const q = globalThis.__FL_ULTIMO_QUADRO__; globalThis.__FL_ULTIMO_QUADRO__ = null; return q; }")
+            if not q:
+                return
+            nome = f"{self.sistema}_{horario.agora():%Y%m%d_%H%M%S}_quadro.html"
+            cab = {"comando": (msg or {}).get("cmd"), "pedido": q.get("pedido"), "url": q.get("url"),
+                   "estado": q.get("estado"), "erro": q.get("erro"), "bloqueios": list(dict.fromkeys(self.bloqueios))}
+            (DIAGNOSTICO / nome).write_text(f"<!-- {json.dumps(cab, ensure_ascii=False)} -->\n{q.get('html') or ''}",
+                                            encoding="utf-8")
+        except Exception:
+            pass
+
     def _comando(self, msg, guarda=True):
         self._injetar()
         self.bloqueios = []
@@ -925,6 +939,7 @@ class Navegador:
         finally:
             self.guarda = False
         if not isinstance(r, dict) or not r.get("ok"):
+            self._diagnostico_quadro(msg)
             if self.eproc and isinstance(r, dict) and r.get("codigo") == "eproc_reabrir_consulta":
                 raise ErroConsultaEproc(r["erro"])
             if isinstance(r, dict) and r.get("codigo") == "exportacao":

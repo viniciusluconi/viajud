@@ -414,6 +414,18 @@
     return null;
   }
 
+  // Linha "Processos com prazo em aberto" do quadro Citações/Intimações. Com quantidade 0 o eproc não põe link:
+  // a lista está vazia e não há o que abrir.
+  const ROTULO_ABERTOS = /^processos com prazo em aberto$/i;
+  function abertosVazio(doc) {
+    for (const tr of doc.querySelectorAll('tr')) {
+      const celulas = [...tr.querySelectorAll(':scope > td, :scope > th')];
+      if (celulas.length < 2 || !ROTULO_ABERTOS.test(VIAJUD.norm(celulas[0].textContent))) continue;
+      return !tr.querySelector(SELETOR_LISTA) && /^0$/.test(VIAJUD.norm(celulas[celulas.length - 1].textContent));
+    }
+    return false;
+  }
+
   function lerListaPronta(d, acaoEsperada = ACAO_LISTA, situacao = '') {
     const url = new URL(d.location.href);
     if (url.origin !== location.origin || url.searchParams.get('acao') !== acaoEsperada) {
@@ -428,7 +440,11 @@
     const texto = VIAJUD.norm(d.body?.innerText || d.body?.textContent || '');
     const total = /\b\d[\d.]*\s*(?:a|até|[-–])\s*\d[\d.]*\s+de\s+([\d.]+)/i.exec(texto) ||
       /([\d.]+)\s+registros?\b/i.exec(texto);
-    const quantidade = total ? Number(total[1].replace(/\./g, '')) : null;
+    let quantidade = total ? Number(total[1].replace(/\./g, '')) : null;
+    // Lista vazia no eproc: a área da tabela fica em branco e o contador oculto da Infra marca 0, sem texto algum.
+    const area = d.querySelector('#divInfraAreaTabela');
+    if (!processos.length && quantidade === null && area && !area.querySelector('table') &&
+        d.querySelector('#hdnInfraNroItens')?.value === '0') quantidade = 0;
     if (!processos.length && quantidade !== 0 && !/nenhum (registro|processo|prazo)\b|nenhuma (?:cita[çc][ãa]o|intimação) (encontrada|pendente)/i.test(texto)) return null;
     const rotuloProxima = /^(?:ir para (?:a )?)?(?:(?:p[aá]gina )?(?:pr[oó]xim[ao]|seguinte)(?: p[aá]gina)?)$/i;
     const seguinte = [...d.querySelectorAll('a[href]')].find(a => !a.closest('.disabled, [aria-disabled=true]') &&
@@ -494,7 +510,7 @@
       if (!painel) return { aviso: 'Não foi possível abrir o Painel do Advogado para ler as intimações pendentes de ciência.' };
       VIAJUD.progresso('eproc: abrindo o Painel do Advogado…');
       link = await VIAJUD.quadro(guardar(VIAJUD.abs(painel.getAttribute('href'), location.href), { lista: true }), (d) => {
-        if (!linkListaGeral(d)) {
+        if (!linkListaGeral(d) && !abertosVazio(d)) {
           conferirPaginaLista(d);
           return null;
         }
@@ -542,20 +558,23 @@
           hrefLista = linkListaGeral(document);
         }
       }
+      if (!hrefLista && abertosVazio(document)) hrefLista = 'vazia';
       if (!hrefLista) {
         const painel = document.querySelector(SEL_PAINEL);
         if (!painel) throw new Error('Painel do Advogado do eproc não encontrado (faça login nesta aba).');
         VIAJUD.progresso('eproc: abrindo o Painel do Advogado…');
         hrefLista = await VIAJUD.quadro(guardar(VIAJUD.abs(painel.getAttribute('href'), location.href), { lista: true }), (d) => {
-          const geral = linkListaGeral(d);
+          const geral = linkListaGeral(d) || (abertosVazio(d) ? 'vazia' : null);
           if (!geral) conferirPaginaLista(d);
           return geral;
         });
       }
-      VIAJUD.progresso('eproc: lendo "Processos com prazo em aberto"…');
-      r = await VIAJUD.quadro(guardar(hrefLista, { lista: true }), (d) => lerListaPronta(d, ACAO_LISTA, situacaoAberta));
+      if (hrefLista !== 'vazia') {
+        VIAJUD.progresso('eproc: lendo "Processos com prazo em aberto"…');
+        r = await VIAJUD.quadro(guardar(hrefLista, { lista: true }), (d) => lerListaPronta(d, ACAO_LISTA, situacaoAberta));
+      }
     }
-    const abertos = await lerTodasAsPaginas(r, ACAO_LISTA, situacaoAberta);
+    const abertos = r ? await lerTodasAsPaginas(r, ACAO_LISTA, situacaoAberta) : [];
     VIAJUD.progresso(`eproc: ${abertos.length} processos com prazo em aberto.`);
     if (!pendentes) return { processos: abertos, avisos: [] };
     const mapa = new Map(abertos.map((p) => [p.numero, p]));

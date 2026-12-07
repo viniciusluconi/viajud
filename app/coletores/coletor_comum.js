@@ -120,6 +120,12 @@
         const v = pronto(d);
         if (v) return v;
       }
+      // Diagnóstico: o servidor grava em que página o quadro parou (diagnostico/<sistema>_<hora>_quadro.html).
+      try {
+        const d = ifr.contentDocument;
+        globalThis.__FL_ULTIMO_QUADRO__ = { pedido: String(url), url: d ? d.location.href : '', estado: d ? d.readyState : '',
+          html: d && d.documentElement ? d.documentElement.outerHTML.slice(0, 600000) : '' };
+      } catch (e) { globalThis.__FL_ULTIMO_QUADRO__ = { pedido: String(url), erro: String(e) }; }
       throw new Error('A página do sistema demorou demais para carregar.');
     } finally {
       ifr.remove();
