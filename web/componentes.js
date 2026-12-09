@@ -1,5 +1,5 @@
 'use strict';
-/* Viajud — componentes no estilo shadcn/ui, sem dependências: Toast (Sonner), Tooltip e Context Menu.
+/* Viajud — componentes do Material Design 3, sem dependências: Snackbar, Tooltip e Menu de contexto.
    Carregado antes de app.js; de app.js usa só icone(), e só quando o app chama aviso() ou abre um menu. Tooltip e menu de contexto
    ficam na camada superior (popover="manual"), acima das janelas modais abertas. */
 
@@ -89,7 +89,7 @@ function ligarPilhaAvisos(caixa) {
 const falha = (e) => aviso(e.message || String(e), 'erro');
 
 // ------------------------------------------------------------------ Tooltip
-// Todo elemento com title (ou data-dica) ganha a dica do shadcn: bg-foreground, texto pequeno e a seta, acima do
+// Todo elemento com title (ou data-dica) ganha o tooltip do M3: inverse-surface, texto body-small e a seta, acima do
 // elemento (ou abaixo, sem espaço). O title vira data-dica na primeira passagem, para o navegador não mostrar o dele;
 // o nome acessível continua (aria-label). Abre após 500 ms; com outra dica aberta há pouco, abre na hora.
 // Não aparece quando repete o texto visível inteiro do elemento (ex.: itens do painel aberto, sem corte).
@@ -309,3 +309,19 @@ function esqueleto(linhas = 3, rotulo = 'Carregando…') {
   return `<div class="esqueleto-lista" role="status" aria-label="${escHtml(rotulo)}">${Array.from({ length: linhas },
     (_, i) => `<span class="skeleton" style="width:${larguras[i % larguras.length]}"></span>`).join('')}</div>`;
 }
+
+// ------------------------------------------------------------------ state layer (Material 3)
+// O ripple da spec nasce no ponto do toque. A camada de estado em si é CSS (um ::after com a cor do
+// conteúdo e a opacidade do token); aqui só marcamos onde o dedo ou o ponteiro encostou, em
+// --toque-x/--toque-y, que a animação usa como centro. Sem isso o ripple nasce no meio do botão.
+// Nada além da aparência depende disto, e com "movimento reduzido" o CSS nem anima.
+const ALVO_TOQUE = '.camada, .btn, .btn-icone, .btn-barra, .fab, .chip, .aba, .item-nav, .mc-item, .item-menu, '
+  + '.legenda, .bloco-config, .item-conversa, .ce-link, .opcao-situacao, .acao-nav, .gatilho-menu, .item-secundario';
+addEventListener('pointerdown', (e) => {
+  const alvo = e.target.closest?.(ALVO_TOQUE);
+  if (!alvo) return;
+  const r = alvo.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  alvo.style.setProperty('--toque-x', `${((e.clientX - r.left) / r.width * 100).toFixed(1)}%`);
+  alvo.style.setProperty('--toque-y', `${((e.clientY - r.top) / r.height * 100).toFixed(1)}%`);
+}, true);

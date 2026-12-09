@@ -6,21 +6,24 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light dark">
   <title>Viajud</title>
-  <link rel="icon" href="/static/favicon.svg?v=2.21.1">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0c0a09" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="/static/app.css?v=2.21.1&amp;rev=21">
+  <link rel="icon" href="/static/favicon.svg?v=2.21.6&amp;rev=2">
+  <!-- surface dos esquemas claro e escuro do tema (web/tema.css). -->
+  <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131313" media="(prefers-color-scheme: dark)">
+  <!-- tema.css: os tokens do Material Design 3 (gerado por dev/tema_m3.py). Vem antes do app.css, que os consome. -->
+  <link rel="stylesheet" href="/static/tema.css?v=2.21.6&amp;rev=3">
+  <link rel="stylesheet" href="/static/app.css?v=2.21.6&amp;rev=25">
 </head>
 <body>
   <header id="barra-titulo" class="barra-titulo" hidden></header>
   <div id="atividade-rede" role="progressbar" aria-label="Carregando dados" hidden></div>
   <div id="app"><div class="carregando-inicial" role="status">Carregando Viajud…</div></div>
   <div id="avisos" class="avisos" aria-live="polite" aria-relevant="additions"></div>
-  <script src="/static/componentes.js?v=2.21.6&amp;rev=2"></script>
+  <script src="/static/componentes.js?v=2.21.6&amp;rev=3"></script>
   <script src="/static/ia.js?v=2.21.1&amp;rev=2"></script>
   <script src="/static/eproc.js?v=2.21.1&amp;rev=3"></script>
   <script src="/static/visualizador.js?v=2.21.1&amp;rev=2"></script>
-  <script src="/static/app.js?v=2.21.4&amp;rev=15"></script>
-  <script src="/static/chat.js?v=2.21.6&amp;rev=15"></script>
+  <script src="/static/app.js?v=2.21.6&amp;rev=19"></script>
+  <script src="/static/chat.js?v=2.21.6&amp;rev=16"></script>
 </body>
 </html>

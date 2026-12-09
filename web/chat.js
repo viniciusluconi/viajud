@@ -397,7 +397,7 @@ async function garantirConversaChat() {
   return c;
 }
 
-// Confirmação (o AlertDialog do shadcn, pela janela do app): apagar não tem volta.
+// Confirmação (o diálogo do M3, pela janela do app): apagar não tem volta.
 const confirmarApagarChat = (c) => dialogo({ titulo: 'Apagar conversa', botao: 'Apagar', perigo: true,
   mensagem: `Apagar ${c?.titulo ? `a conversa “${c.titulo}”` : 'esta conversa'} e os arquivos enviados nela? Não dá para desfazer.` });
 
@@ -1098,7 +1098,7 @@ function abrirPdfChat(url, nome, versao, pid) {
     };
   }
   // No celular a página inteira cabe na tela: abre ajustada à largura.
-  if (matchMedia('(max-width: 760px)').matches) $('.visualizador', m).dataset.zoom = 'largura';
+  if (matchMedia('(max-width: 599px)').matches) $('.visualizador', m).dataset.zoom = 'largura';
   m.showModal();
   montarVisualizadores(m);
 }

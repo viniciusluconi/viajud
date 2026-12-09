@@ -117,7 +117,9 @@ def estado_inicial(request: Request):
     u = auth.usuario_da_requisicao(request)
     if u:
         auth.registrar_acesso(u["id"])          # cada abertura do aplicativo conta como acesso
-    return {"tem_usuario": auth.existe_usuario(), "usuario": u, "versao": VERSAO}
+    # Os sistemas com usuário e senha guardados: só esses tribunais aparecem no painel de navegação.
+    configurados = [s for s in SISTEMAS if sistemas.configurado(s)] if u else []
+    return {"tem_usuario": auth.existe_usuario(), "usuario": u, "versao": VERSAO, "sistemas": configurados}
 
 
 @app.post("/api/setup")

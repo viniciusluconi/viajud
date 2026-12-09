@@ -18,8 +18,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 TEMP = TemporaryDirectory()
 os.environ["VIAJUD_DADOS"] = TEMP.name
-from app import db, eproc, main, pipeline, sistemas
-from app.config import SAIDA, TRABALHO
+from app import cripto, db, eproc, main, pipeline, sistemas
+from app.config import SAIDA, SISTEMAS, TRABALHO
 
 H = {"X-VIAJUD": "1"}
 PROXY = {"server": "http://127.0.0.1:9"}
@@ -185,6 +185,10 @@ def preparar_pdf(c, id_doc, nome, conteudo, tipo="3", sigilo="0"):
 
 def principal():
     db.iniciar()
+    # O painel só lista os tribunais com acesso cadastrado; a tela de teste usa todos eles.
+    for sistema in SISTEMAS:
+        cripto.segredo_gravar(f"{sistema}_usuario", "teste")
+        cripto.segredo_gravar(f"{sistema}_senha", "teste")
     cliente = TestClient(main.app)
     cliente.post("/api/setup", headers=H, json={"nome": "Equipe", "login": "equipe", "senha": "eprocteste"}).raise_for_status()
     casos = {str(n): criar_caso(n, n in (1,6), n == 2, n >= 10) for n in range(1, 13)}
@@ -331,9 +335,10 @@ def principal():
             pg = browser.new_page()
             pg.route("**/*", servir)
             pg.goto("http://app.test/")
-            pg.locator('[data-p=intimacoes]').click()   # o sistema é escolhido na lista suspensa do menu
-            pg.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()   # TJPR › Eproc (subitem)
-            pg.locator('#submenu-intimacoes [data-sub=eproc]').click()
+            # O sistema é escolhido na lista do painel, que já vem aberta na página de intimações.
+            if pg.locator('[data-p=intimacoes]').get_attribute("aria-expanded") != "true":
+                pg.locator('[data-p=intimacoes]').click()
+            pg.locator('#submenu-intimacoes [data-sub=eproc]').click()    # TJPR › Eproc (subitem)
             pg.locator("#situacao-lista").get_by_label("Com prazo em aberto").check()
             pg.locator('tr[data-id="5"] .proc-col').click()
             atalho = pg.locator('#proc-cab [data-acao="protocolar"]')

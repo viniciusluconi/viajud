@@ -171,8 +171,8 @@ def conferir_toque(browser, cliente, erros):
 
 
 def conferir_equipe(pag):
-    # A mesa mantém linhas compactas. A barra lateral segue a Sidebar do shadcn/ui: com mouse, itens de 32 px e subitens de
-    # 28 px (acima dos 24 px da WCAG 2.5.8); em telas de toque, 44 px (pointer: coarse, conferido em conferir_toque).
+    # A mesa mantém linhas compactas. A barra lateral é o Navigation Drawer do Material 3: itens de 48 px e subitens de
+    # 40 px (acima dos 24 px da WCAG 2.5.8 e dos 48 px de alvo de toque da spec, conferido em conferir_toque).
     assert pag.locator("#tbody tr[data-id]").first.bounding_box()["height"] <= 44
     pag.get_by_role("link", name="Configurações", exact=True).click()
     itens = pag.locator(".nav-secundaria a")

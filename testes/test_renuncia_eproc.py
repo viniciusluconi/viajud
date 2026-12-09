@@ -14,8 +14,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 TEMP = TemporaryDirectory()
 os.environ["VIAJUD_DADOS"] = TEMP.name
-from app import db, eproc, main, pipeline, sistemas
-from app.config import SAIDA, TRABALHO
+from app import cripto, db, eproc, main, pipeline, sistemas
+from app.config import SAIDA, SISTEMAS, TRABALHO
 
 H = {"X-VIAJUD": "1"}
 PROXY = {"server": "http://127.0.0.1:9"}
@@ -102,6 +102,10 @@ def criar_caso(n, status="sem_peca", resultado=SEM_PECA, pendente=False):
 
 def principal():
     db.iniciar()
+    # O painel só lista os tribunais com acesso cadastrado; a tela de teste usa todos eles.
+    for sistema in SISTEMAS:
+        cripto.segredo_gravar(f"{sistema}_usuario", "teste")
+        cripto.segredo_gravar(f"{sistema}_senha", "teste")
     cliente = TestClient(main.app)
     cliente.post("/api/setup", headers=H, json={"nome": "Equipe", "login": "equipe", "senha": "eprocteste"}).raise_for_status()
     casos = {
@@ -237,8 +241,9 @@ def principal():
             pg = browser.new_page()
             pg.route("**/*", servir)
             pg.goto("http://app.test/")
-            pg.locator('[data-p=intimacoes]').click()
-            pg.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()
+            # O sistema é escolhido na lista do painel, que já vem aberta na página de intimações.
+            if pg.locator('[data-p=intimacoes]').get_attribute("aria-expanded") != "true":
+                pg.locator('[data-p=intimacoes]').click()
             pg.locator('#submenu-intimacoes [data-sub=eproc]').click()
             pg.locator("#situacao-lista").get_by_label("Com prazo em aberto").check()
             botao = pg.locator('tr[data-id="1"] [data-acao="renunciar"]').first

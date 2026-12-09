@@ -1,7 +1,7 @@
 <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>
   <title>Viajud</title>
-  <rect width='32' height='32' rx='8' fill='#1447e6'/>
-  <text x='16' y='16.6' fill='#eff6ff' text-anchor='middle' dominant-baseline='central'
-        font-family="'Inter Variable',Inter,system-ui,'Segoe UI','Helvetica Neue',Arial,sans-serif"
-        font-size='15' font-weight='600' letter-spacing='-0.3'>VJ</text>
+  <rect width='32' height='32' rx='8' fill='#5e5e5e'/>
+  <text x='16' y='16.6' fill='#ffffff' text-anchor='middle' dominant-baseline='central'
+        font-family="'Roboto Flex',Roboto,system-ui,'Segoe UI','Helvetica Neue',Arial,sans-serif"
+        font-size='15' font-weight='500' letter-spacing='-0.3'>VJ</text>
 </svg>

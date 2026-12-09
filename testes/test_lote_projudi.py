@@ -7,11 +7,18 @@ from playwright.sync_api import expect, sync_playwright
 
 from test_protocolo_projudi import H, Tribunal, aguardar, certificado_teste, db, gerar, main, pipeline, protocolo, sistemas
 
+from app import cripto
+from app.config import SISTEMAS
+
 LOTE = "/api/fila/projudi/protocolos"
 
 
 def main_teste():
     db.iniciar()
+    # O painel só lista os tribunais com acesso cadastrado; a tela de teste usa todos eles.
+    for sistema in SISTEMAS:
+        cripto.segredo_gravar(f"{sistema}_usuario", "teste")
+        cripto.segredo_gravar(f"{sistema}_senha", "teste")
     admin, equipe = TestClient(main.app), TestClient(main.app)
     admin.post("/api/setup", json={"nome": "Admin", "login": "adm", "senha": "testes"}, headers=H).raise_for_status()
     admin.post("/api/usuarios", json={"nome": "Equipe", "login": "eq", "senha": "testes"}, headers=H).raise_for_status()
@@ -57,15 +64,12 @@ def main_teste():
             # O sistema é escolhido no painel. O item Intimações não abre página: só expande (se estiver recolhido).
             if pag.locator('[data-p=intimacoes]').get_attribute("aria-expanded") != "true":
                 pag.locator('[data-p=intimacoes]').click()
-            pag.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()   # TJPR › Eproc / Projudi (subitens)
-            pag.locator('#submenu-intimacoes [data-sub=eproc]').click()
+            pag.locator('#submenu-intimacoes [data-sub=eproc]').click()     # TJPR › Eproc (subitem)
             pag.locator(f'input[data-sel="{eid}"]').check()
             expect(pag.locator('[data-lote=protocolar]')).to_have_count(0)
-            # O sistema é escolhido no painel. O item Intimações não abre página: só expande (se estiver recolhido).
             if pag.locator('[data-p=intimacoes]').get_attribute("aria-expanded") != "true":
                 pag.locator('[data-p=intimacoes]').click()
-            pag.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()
-            pag.locator('#submenu-intimacoes [data-sub=projudi]').click()
+            pag.locator('#submenu-intimacoes [data-sub=projudi]').click()   # TJPR › Projudi (subitem)
             pag.locator(f'input[data-sel="{ids[0]}"]').first.wait_for()   # uma linha por intimação
             pag.locator('#sel-todos').check()
             acao = pag.locator("#barra-sel").get_by_role("button", name="Assinar e protocolar", exact=True)

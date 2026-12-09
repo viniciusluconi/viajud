@@ -9,6 +9,9 @@ from playwright.sync_api import expect, sync_playwright
 
 from test_protocolo_projudi import DADOS, H, certificado_teste, db, gerar, main, pipeline
 
+from app import cripto
+from app.config import SISTEMAS
+
 
 def post(cliente, url, dados):
     return cliente.post(url, json=dados, headers=H)
@@ -35,7 +38,15 @@ def testar_concorrencia(pid, equipe, colega, admin):
     assert post(dono, url + "/liberar", ocupado).is_success
 
 
+def cadastrar_acessos():
+    """O painel só lista os tribunais com acesso cadastrado; as telas de teste usam todos eles."""
+    for sistema in SISTEMAS:
+        cripto.segredo_gravar(f"{sistema}_usuario", "teste")
+        cripto.segredo_gravar(f"{sistema}_senha", "teste")
+
+
 def pagina(browser, cliente, erros, *, aguardar_fila=True):
+    cadastrar_acessos()
     contexto = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
     pag = contexto.new_page()
 
@@ -83,7 +94,7 @@ def conferir_coluna(pag):
       return numero.textContent && numero.getAttribute('href') === '#processo/' + linha.dataset.id && botoes.every(b =>
         b.getAttribute('aria-label').includes(numero.textContent) && b.querySelector('[aria-hidden="true"]'));
     })""")
-    # Os ícones usam o sprite Lucide (os ícones do shadcn/ui) servido pelo aplicativo.
+    # Os ícones usam o sprite Material Symbols (os ícones do Material Design 3) servido pelo aplicativo.
     pag.wait_for_function("""() => {
       const icones = [...document.querySelectorAll('#tbody tr[data-id] button .icone-mdi')].filter(i => !i.closest('[hidden]'));
       return icones.length && icones.every(i =>
@@ -103,8 +114,8 @@ def voltar(pag):
 
 
 def conferir_visualizador(pag, vis):
-    """A peça abre no visualizador próprio, sobre o fundo --muted do tema (shadcn/ui) e com a página em 100% (tamanho
-    real); o zoom muda pelos controles."""
+    """A peça abre no visualizador próprio, sobre a superfície surface-container-high do tema (Material 3) e com a
+    página em 100% (tamanho real); o zoom muda pelos controles."""
     expect(vis.locator(".vis-pagina canvas")).to_have_count(1)
     expect(vis.locator(".vis-pagina .textLayer")).to_have_count(1)
     expect(pag.locator("iframe")).to_have_count(0)
@@ -112,7 +123,7 @@ def conferir_visualizador(pag, vis):
     expect(zoom).to_have_value("1")
     expect(vis.locator(".vis-paginacao")).to_have_text("Página 1 de 1")
     fundo, esperado = vis.locator(".vis-area").evaluate("""a => {
-      const ref = document.createElement('div'); ref.style.background = 'var(--muted)'; document.body.append(ref);
+      const ref = document.createElement('div'); ref.style.background = 'var(--md-sys-color-surface-container-high)'; document.body.append(ref);
       const cor = getComputedStyle(ref).backgroundColor; ref.remove();
       return [getComputedStyle(a).backgroundColor, cor];
     }""")
@@ -173,7 +184,7 @@ def main_teste():
         sem_acao(b, "protocolar")
         for acao in ("detalhes", "orientar", "ajustar", "regra", "arquivos"):
             expect(pag.locator(f'#tbody [data-acao="{acao}"], #tbody [data-linha="{acao}"]')).to_have_count(0)
-        # Cadeado só com o ícone (lock e lock-open do Lucide), fora do menu: aberto reserva, fechado libera, e o foco continua nele.
+        # Cadeado só com o ícone (lock e lock_open dos Material Symbols), fora do menu: aberto reserva, fechado libera, e o foco continua nele.
         cadeado = b.locator("[data-cadeado]")
         expect(cadeado).to_have_attribute("data-acao", "reservar")
         expect(cadeado).to_have_attribute("title", "Reservar para mim")
@@ -303,10 +314,10 @@ def main_teste():
         expect(c.locator(".resp-col")).to_contain_text("Admin")
         expect(c.locator("[data-mais], [data-acao]")).to_have_count(0)
 
-        # O sistema é escolhido no painel: Intimações já está expandido na mesa (o item não abre página).
+        # O sistema é escolhido no painel: o item Intimações não abre página, só expande a lista dos
+        # tribunais — que, na página de intimações, já vem aberta, com o TJPR e os seus dois sistemas.
         expect(pag.locator('[data-p=intimacoes]')).to_have_attribute("aria-expanded", "true")
-        pag.locator('#submenu-intimacoes [data-grupo=tjpr]').hover()   # TJPR › Eproc (subitem)
-        pag.locator('#submenu-intimacoes [data-sub=eproc]').click()
+        pag.locator('#submenu-intimacoes [data-sub=eproc]').click()    # TJPR › Eproc (subitem)
         pag.locator("#situacao-lista").get_by_label("Com prazo em aberto").check()
         ep = linha(pag, eid)
         expect(botao(ep, "reservar")).to_be_visible()

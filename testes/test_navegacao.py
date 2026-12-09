@@ -35,6 +35,13 @@ def conferir_acesso(browser, cliente, erros):
     return pag
 
 
+def abrir_tribunais(pag):
+    """A lista dos tribunais abre junto com a página de intimações; garante que está aberta."""
+    item = pag.locator('.painel-nav [data-p="intimacoes"]')
+    if item.get_attribute("aria-expanded") != "true":
+        item.click()
+
+
 def conferir_cabecalho(pag):
     perfil = pag.get_by_role("button", name="Perfil de Equipe")
     perfil.focus()
@@ -45,35 +52,49 @@ def conferir_cabecalho(pag):
     pag.keyboard.press("Escape")
     expect(perfil).to_be_focused()
     expect(perfil).to_have_attribute("aria-expanded", "false")
-    # As seções de Intimações e Configurações ficam no painel de navegação, em árvore (sem abas na página), como no
-    # Explorador do Windows. O módulo aberto fica expandido.
+    # As seções de Intimações e Configurações ficam no painel de navegação (sem abas na página). Os subitens
+    # abrem em árvore dentro do próprio painel, recuados sob o item; nada fica aberto sozinho.
     sub_intimacoes = pag.locator("#submenu-intimacoes")
-    expect(sub_intimacoes).to_be_visible()
-    # Sem "Todas": o próprio item Intimações não abre página (só expande e recolhe); um item por tribunal, e o TJPR,
-    # com dois sistemas, já aberto com os subitens Projudi e Eproc.
-    expect(sub_intimacoes.locator('[data-sub="todas"]')).to_have_count(0)
     item_intimacoes = pag.locator('.painel-nav [data-p="intimacoes"]')
     expect(item_intimacoes).not_to_have_attribute("href", re.compile(".*"))
+    # Na página de intimações a lista do módulo já vem aberta, com os tribunais.
     expect(item_intimacoes).to_have_attribute("aria-expanded", "true")
-    endereco = pag.url
-    item_intimacoes.click()                                        # recolhe sem trocar de página...
-    expect(item_intimacoes).to_have_attribute("aria-expanded", "false")
-    expect(sub_intimacoes).to_be_hidden()
-    assert pag.url == endereco
-    item_intimacoes.click()                                        # ...e expande de novo
     expect(sub_intimacoes).to_be_visible()
+    endereco = pag.url
+    painel = pag.locator(".painel-nav").bounding_box()
+    caixa_sub = sub_intimacoes.bounding_box()
+    caixa_item = item_intimacoes.bounding_box()
+    # A lista fica dentro do painel e abaixo do item; o rótulo do subitem começa onde começa o do item.
+    assert caixa_sub["x"] + caixa_sub["width"] <= painel["x"] + painel["width"]
+    assert caixa_sub["y"] >= caixa_item["y"] + caixa_item["height"]
+    rotulo_item = item_intimacoes.locator(".rotulo-nav").bounding_box()
+    rotulo_sub = sub_intimacoes.locator(".item-nav .rotulo-nav").first.bounding_box()
+    assert abs(rotulo_sub["x"] - rotulo_item["x"]) <= 1
+    # Sem "Todas": o próprio item Intimações não abre página (só abre a lista); um item por tribunal, e o TJPR,
+    # com dois sistemas, abre os seus Projudi e Eproc, já expandidos com a lista.
+    expect(sub_intimacoes.locator('[data-sub="todas"]')).to_have_count(0)
     expect(sub_intimacoes.locator("[data-sub], [data-grupo]").first).to_have_attribute("data-grupo", "tjpr")
     tjpr = sub_intimacoes.locator("[data-grupo=tjpr]")
     expect(tjpr).to_have_attribute("aria-expanded", "true")
-    expect(sub_intimacoes.get_by_role("link", name="Projudi")).to_have_attribute("aria-current", "page")
+    projudi = sub_intimacoes.get_by_role("link", name="Projudi")
+    expect(projudi).to_be_visible()
+    # O sistema fica um degrau adiante do tribunal (as linhas ocupam a largura toda; o recuo é do rótulo).
+    assert projudi.locator(".rotulo-nav").bounding_box()["x"] > tjpr.locator(".rotulo-nav").bounding_box()["x"]
+    expect(projudi).to_have_attribute("aria-current", "page")
     expect(sub_intimacoes.get_by_role("link", name="Eproc")).not_to_have_attribute("aria-current", "page")
-    tjpr.click()                                                   # recolhe o tribunal...
-    expect(tjpr).to_have_attribute("aria-expanded", "false")
-    expect(sub_intimacoes.get_by_role("link", name="Projudi")).to_be_hidden()
-    tjpr.click()                                                   # ...e expande de novo
-    expect(sub_intimacoes.get_by_role("link", name="Projudi")).to_be_visible()
     for tribunal in ("TJSC", "TJRS", "JFPR", "JFSC", "JFRS"):      # um sistema só: o próprio tribunal é o item
         expect(sub_intimacoes.locator(f'[data-sub="eproc_{tribunal.lower()}"]')).to_contain_text(tribunal)
+    tjpr.click()                                                   # o item do tribunal recolhe os seus sistemas
+    expect(tjpr).to_have_attribute("aria-expanded", "false")
+    expect(projudi).to_be_hidden()
+    tjpr.click()
+    expect(projudi).to_be_visible()
+    item_intimacoes.click()                                        # e o item do módulo recolhe a lista inteira
+    expect(item_intimacoes).to_have_attribute("aria-expanded", "false")
+    expect(sub_intimacoes).to_be_hidden()
+    assert pag.url == endereco                                     # abrir e recolher não troca de página
+    item_intimacoes.click()
+    expect(sub_intimacoes).to_be_visible()
     expect(pag.get_by_role("tab")).to_have_count(0)
     expect(pag.locator("#secao-mesa")).to_have_text("TJPR (Projudi)")
     # O caminho da página fica no título (o cabeçalho não tem mais barra de endereço).
@@ -85,7 +106,7 @@ def conferir_cabecalho(pag):
     expect(pag.locator(".botoes-navegacao button")).to_have_count(1)
     expect(pag.locator('.cabecalho-app [data-nav]:not([data-nav=painel])')).to_have_count(0)
     # Configurações não tem lista no menu: as seções ficam na barra lateral secundária da própria página.
-    expect(pag.locator('[data-expandir="configuracoes"]')).to_have_count(0)
+    expect(pag.locator('.painel-nav [data-p="configuracoes"][aria-expanded]')).to_have_count(0)
     expect(pag.locator("#submenu-configuracoes")).to_have_count(0)
     # Sem atalhos repetidos: a busca fica só na mesa.
     expect(pag.get_by_role("button", name="Busca rápida de processo")).to_have_count(0)
@@ -225,12 +246,14 @@ def main_teste():
         expect(pag.get_by_label("Pesquisar processo")).to_have_value(casos[-1]["numero"])
         linhas.locator("a.numero-processo").click()
         expect(pag.get_by_role("link", name="Voltar às intimações")).to_have_count(0)
+        abrir_tribunais(pag)
         pag.locator('.painel-nav [data-sub="projudi"]').click()     # pelo painel, o foco também volta à linha
         expect(linhas.locator("a.numero-processo")).to_be_focused()
         pag.get_by_role("button", name="Limpar filtros").click()
 
         # A troca de sistema pelo painel de navegação mantém a pesquisa e não redesenha a página.
         pag.get_by_label("Pesquisar processo").fill("despacho")
+        abrir_tribunais(pag)
         pag.locator("#submenu-intimacoes").get_by_role("link", name="Eproc").click()
         expect(pag.get_by_role("region", name="Intimações · TJPR (Eproc)")).to_be_visible()
         expect(pag.locator("#secao-mesa")).to_have_text("TJPR (Eproc)")
@@ -240,7 +263,9 @@ def main_teste():
         expect(linhas).to_have_count(1)
         expect(pag.get_by_label("Pesquisar processo")).to_have_value("despacho")
         pag.get_by_role("button", name="Limpar filtros").click()
-        pag.get_by_role("link", name="Cadastrar acesso").click()
+        # Configurações › Tribunais › o bloco do tribunal aberto na mesa.
+        pag.get_by_role("link", name="Configurações", exact=True).click()
+        pag.get_by_role("link", name=re.compile(r"^Configurar o TJPR \(Eproc\)")).click()
         expect(pag.get_by_role("region", name="eproc")).to_be_visible()
         expect(pag.get_by_role("region", name="Projudi")).to_be_hidden()
         expect(pag.locator("#secao-config")).to_have_text("Tribunais › TJPR (Eproc)")
@@ -279,15 +304,15 @@ def main_teste():
             caixa = item.bounding_box()
             if caixa:
                 assert 0 <= caixa["x"] and caixa["x"] + caixa["width"] <= 320
-        # Só o módulo ativo fica expandido: em Configurações, Intimações está recolhido. Ao abrir Intimações, abre tudo,
-        # até os sistemas do TJPR.
+        # Em Configurações, a lista de Intimações fica recolhida; ao abri-la, os tribunais vêm junto, em árvore
+        # dentro do drawer (o mesmo comportamento das telas largas).
         grupo_nav = lambda chave: pag.locator(f'.painel-nav [data-grupo-nav="{chave}"]')
         expect(grupo_nav("intimacoes")).to_have_attribute("data-aberto", "false")
-        pag.locator('[data-expandir="intimacoes"]').click()
+        pag.locator('.painel-nav [data-p="intimacoes"]').click()
+        expect(grupo_nav("intimacoes")).to_have_attribute("data-aberto", "true")
         expect(grupo_nav("intimacoes/tjpr")).to_have_attribute("data-aberto", "true")
         pag.locator("#submenu-intimacoes").get_by_role("link", name="Eproc").click()
         expect(pag.locator(".painel-nav")).to_be_hidden()               # escolhido o item, o painel fecha
-        expect(grupo_nav("intimacoes/tjpr")).to_have_attribute("data-aberto", "true")
         expect(pag.get_by_label("Pesquisar processo")).to_be_visible()
         expect(pag.get_by_label("Ordenar por")).to_be_visible()
         mais = linhas.first.locator("[data-mais]")

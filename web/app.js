@@ -86,7 +86,22 @@ const visaoDaMesa = (v) => MESAS.includes(v);
 // no menu Intimações.
 const TRIBUNAIS = [...new Set(MESAS.map(s => SISTEMAS_INFO[s].tribunal))].map(nome =>
   ({ chave: nome.toLowerCase(), nome, sistemas: MESAS.filter(s => SISTEMAS_INFO[s].tribunal === nome) }));
-const TELA_ESTREITA = window.matchMedia('(max-width: 760px)');
+// Seções do painel de navegação, na ordem. O primeiro bloco não tem título (é o trabalho do dia); os
+// seguintes abrem com um divisor e o título da seção, como no Navigation Drawer da spec. A última
+// seção fica colada no pé do painel.
+const SECOES_NAV = [
+  { itens: ['chat', 'intimacoes'] },
+  { titulo: 'Ferramentas', itens: ['calculos', 'aprendizado'] },
+  { pe: true, itens: ['configuracoes'] },
+];
+
+// Tribunais no painel: só os que têm acesso cadastrado (usuário e senha guardados no tribunal). A lista
+// chega no estado inicial e é refeita quando as Configurações trazem o estado de cada sistema.
+let SISTEMAS_ATIVOS = null;                    // null enquanto não se sabe: o painel mostra todos
+const sistemaAtivo = (s) => !SISTEMAS_ATIVOS || SISTEMAS_ATIVOS.has(s);
+
+// Compact window size class do Material 3 (< 600px): no celular a navegação fica fechada e vira drawer modal.
+const TELA_ESTREITA = window.matchMedia('(max-width: 599px)');
 // O Chat (chat.js, carregado depois) é a página inicial.
 const MODULOS = {
   chat: ['Chat', 'chat', () => paginaChat()],
@@ -101,12 +116,20 @@ const PAGINAS = { ...MODULOS, perfil: ['Meu perfil', 'account-circle-outline', p
 const SUBMENUS = {
   // Chat: nova conversa e as conversas recentes do chat geral (chat.js atualiza a lista).
   chat: () => (typeof submenuChat === 'function' ? submenuChat() : []),
-  // Um item por tribunal. O próprio item Intimações não abre página: só expande e recolhe os tribunais.
-  intimacoes: () => [...TRIBUNAIS.map(({ chave, nome, sistemas }) => {
+  // Um item por tribunal com acesso cadastrado. O próprio item Intimações não abre página: só expande
+  // e recolhe a lista. Sem nenhum acesso cadastrado, o único item leva às Configurações.
+  intimacoes: () => {
+    const itens = TRIBUNAIS.flatMap(({ chave, nome, sistemas }) => {
+      const ativos = sistemas.filter(sistemaAtivo);
+      if (!ativos.length) return [];                                      // tribunal sem credencial: fora do painel
       const item = (s, rotulo) => ({ chave: s, nome: rotulo, extra: `<span class="cont" id="cont-${s}"></span>` });
-      if (sistemas.length === 1) return item(sistemas[0], nome);          // um sistema só: o item é o tribunal
-      return { chave, nome, extra: `<span class="cont" id="cont-${chave}"></span>`, filhos: sistemas.map(s => item(s, SISTEMA_CURTO[s])) };
-    })],
+      // Um sistema só (ou só um deles cadastrado): o item é o tribunal, com o sistema entre parênteses
+      // quando o tribunal tem mais de um.
+      if (ativos.length === 1) return [item(ativos[0], sistemas.length === 1 ? nome : `${nome} (${SISTEMA_CURTO[ativos[0]]})`)];
+      return [{ chave, nome, extra: `<span class="cont" id="cont-${chave}"></span>`, filhos: ativos.map(s => item(s, SISTEMA_CURTO[s])) }];
+    });
+    return itens.length ? itens : [{ chave: '', nome: 'Cadastrar acesso', sem_acesso: true }];
+  },
   // Configurações não tem lista no menu: as seções ficam na barra lateral secundária da própria página.
 };
 const S = {
@@ -265,11 +288,12 @@ async function baixarPost(url, corpo, nomePadrao) {
 }
 
 // ------------------------------------------------------------------ componentes da interface
-// Ícones Lucide (os do shadcn/ui), no sprite icones.svg. Os nomes são os que o app sempre usou; o sprite diz qual ícone
-// Lucide desenha cada um. "loading" é o loader-circle girando (o Spinner do shadcn).
+// Ícones Material Symbols Outlined (os do Material Design 3), no sprite icones.svg (gerado por dev/icones_m3.py). Os
+// nomes são os que o app sempre usou; o sprite diz qual símbolo desenha cada um. "loading" é o progress_activity girando
+// (o indicador de progresso circular da spec).
 function icone(nome) {
   const svg = { 'seta-pequena': 'chevron-right', 'janela-minimizar': 'minus', 'janela-fechar': 'close' }[nome] || nome;
-  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=lucide-1.84.0-cfg2#${svg}"></use></svg>`;
+  return `<svg class="icone-mdi${nome === 'loading' ? ' giro' : ''}" data-icone="${nome}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/icones.svg?v=material-symbols-1#${svg}"></use></svg>`;
 }
 
 function botaoFechar(rotulo, atributos = 'data-fechar') {
@@ -490,36 +514,57 @@ window.semMoldura = () => {
 // Painel de navegação à esquerda, com as seções de Intimações e Configurações em árvore. Acima do conteúdo,
 // o cabeçalho traz o botão do painel e o menu do usuário; o caminho da página fica no título de cada tela.
 // Só fica expandido o grupo da página ativa: ao ir para outro item, o anterior recolhe (marcarModulo/marcarSubmenus).
-const PAINEL_SOBREPOSTO = window.matchMedia('(max-width: 1100px)');      // o mesmo limite de app.css
+// Até a faixa medium do Material 3 (< 840px) a navegação fica em rail e o menu a abre por cima do conteúdo; de
+// expanded (>= 840px) para cima ela fica fixa ao lado. O mesmo limite de app.css.
+const PAINEL_SOBREPOSTO = window.matchMedia('(max-width: 839px)');
+
+// Cadastrar (ou apagar) o acesso de um tribunal muda a lista do painel: ele é refeito na hora.
+function atualizarSistemasAtivos(lista) {
+  const nova = new Set(lista);
+  if (SISTEMAS_ATIVOS && SISTEMAS_ATIVOS.size === nova.size && [...nova].every(s => SISTEMAS_ATIVOS.has(s))) return;
+  SISTEMAS_ATIVOS = nova;
+  const itens = $('.itens-nav');
+  if (!itens) return;
+  itens.innerHTML = painelNavegacao();
+  marcarModulo(S.pagina);
+  renderFila();
+}
 
 function painelNavegacao() {
-  const abertos = new Set();                                             // tudo recolhido; marcarModulo abre o ativo
-  const expandir = (chave, rotulo) => `<button type="button" class="expandir" data-expandir="${chave}" tabindex="-1"
-      aria-label="${abertos.has(chave) ? 'Recolher' : 'Expandir'} ${esc(rotulo)}">${icone('seta-pequena')}</button>`;
-  return Object.entries(MODULOS).map(([id, [titulo, simbolo]]) => {
-    // Intimações não abre página: o item é um botão que expande e recolhe a lista de tribunais.
-    const item = id === 'intimacoes'
-      ? `<button type="button" data-p="${id}" data-grupo="${id}" class="item-nav" title="${titulo}" aria-expanded="${abertos.has(id)}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span></button>`
-      : `<a href="#${id}" data-p="${id}" class="item-nav" title="${titulo}">${icone(simbolo)}<span class="rotulo-nav">${titulo}</span></a>`;
-    if (!SUBMENUS[id]) return `<div class="no-nav"><div class="linha-nav">${item}</div></div>`;
-    const link = ({ chave, nome, extra = '' }) =>
-      `<div class="linha-nav"><a href="#${id}/${chave}" data-sub="${chave}" class="item-nav"><span class="rotulo-nav">${esc(nome)}</span>${extra}</a></div>`;
-    const itens = SUBMENUS[id]().map((sub) => {
-      if (!sub.filhos) return link(sub);
-      const chave = `${id}/${sub.chave}`;
-      if (id === 'intimacoes') abertos.add(chave);                     // Intimações aberto mostra tudo, até os sistemas
-      return `<div class="grupo-menu no-nav" data-grupo-nav="${chave}" data-aberto="${abertos.has(chave)}">
-        <div class="linha-nav">${expandir(chave, sub.nome)}<button type="button" class="item-nav" data-grupo="${sub.chave}" aria-expanded="${abertos.has(chave)}">
-          <span class="rotulo-nav">${sub.nome}</span>${sub.extra || ''}</button></div>
-        <div class="subpainel-menu" role="group" aria-label="${esc(sub.nome)}">${sub.filhos.map(link).join('')}</div></div>`;
-    }).join('');
-    // Chat: a seta logo depois do nome e, no lugar dela (à direita), o "+" de nova conversa.
-    const chat = id === 'chat';
-    const nova = chat ? `<a href="#chat/nova" class="acao-nav" title="Nova conversa" aria-label="Nova conversa">${icone('plus')}</a>` : '';
-    return `<div class="no-nav" data-grupo-nav="${id}" data-aberto="${abertos.has(id)}">
-      <div class="linha-nav${chat ? ' seta-junto' : ''}">${expandir(id, titulo)}${item}${nova}</div>
-      <div class="subnav" id="submenu-${id}" role="group" aria-label="${titulo}">${itens}</div></div>`;
+  return SECOES_NAV.map(({ titulo, itens, pe }, i) => {
+    const cabecalho = i === 0 ? '' : `<hr class="divisor-nav${pe ? ' no-pe' : ''}">`
+      + (titulo ? `<h2 class="titulo-nav"><span class="rotulo-nav">${esc(titulo)}</span></h2>` : '');
+    return cabecalho + itens.map(itemDoPainel).join('');
   }).join('');
+}
+
+function itemDoPainel(id) {
+  const [titulo, simbolo] = MODULOS[id];
+  // A seta é a última coisa dentro do próprio item (não um botão à parte): diz que ali há um submenu.
+  const seta = icone('seta-pequena');
+  const temSub = !!SUBMENUS[id];
+  const marca = temSub ? ' aria-expanded="false"' : '';
+  // Intimações não abre página: o item é um botão que só abre o submenu.
+  const item = id === 'intimacoes'
+    ? `<button type="button" data-p="${id}" data-grupo="${id}" class="item-nav" title="${titulo}"${marca}>${icone(simbolo)}<span class="rotulo-nav">${titulo}</span>${seta}</button>`
+    : `<a href="#${id}" data-p="${id}" class="item-nav" title="${titulo}"${marca}>${icone(simbolo)}<span class="rotulo-nav">${titulo}</span>${temSub ? seta : ''}</a>`;
+  if (!temSub) return `<div class="no-nav"><div class="linha-nav">${item}</div></div>`;
+  const link = ({ chave, nome, extra = '', sem_acesso = false }) =>
+    `<div class="linha-nav"><a href="${sem_acesso ? '#configuracoes/tribunais' : `#${id}/${chave}`}"${sem_acesso ? '' : ` data-sub="${chave}"`} class="item-nav"><span class="rotulo-nav">${esc(nome)}</span>${extra}</a></div>`;
+  const itens = SUBMENUS[id]().map((sub) => {
+    if (!sub.filhos) return link(sub);
+    const chave = `${id}/${sub.chave}`;
+    return `<div class="grupo-menu no-nav" data-grupo-nav="${chave}" data-aberto="false">
+      <div class="linha-nav"><button type="button" class="item-nav" data-grupo="${sub.chave}" aria-expanded="false">
+        <span class="rotulo-nav">${sub.nome}</span>${sub.extra || ''}${seta}</button></div>
+      <div class="subpainel-menu" role="group" aria-label="${esc(sub.nome)}">${sub.filhos.map(link).join('')}</div></div>`;
+  }).join('');
+  // Chat: o "+" de nova conversa fica por cima da linha, à direita; a linha continua sendo um item só.
+  const chat = id === 'chat';
+  const nova = chat ? `<a href="#chat/nova" class="acao-nav" title="Nova conversa" aria-label="Nova conversa">${icone('plus')}</a>` : '';
+  return `<div class="no-nav" data-grupo-nav="${id}" data-aberto="false">
+    <div class="linha-nav${chat ? ' com-acao' : ''}">${item}${nova}</div>
+    <div class="subnav" id="submenu-${id}" role="group" aria-label="${titulo}">${itens}</div></div>`;
 }
 
 // O painel está recolhido aos ícones (janela larga com o painel recolhido, ou estreita com ele fechado).
@@ -537,49 +582,49 @@ function mostrarPainelInteiro() {
   }
 }
 
+// Abre e recolhe a lista de um item do painel, ali mesmo, na árvore.
 function alternarGrupoNav(no, abrir = no.dataset.aberto !== 'true') {
-  // Abrir Intimações abre também os tribunais com mais de um sistema (subitens de subitens).
-  if (abrir && no?.dataset.grupoNav === 'intimacoes') $$('.grupo-menu', no).forEach(g => alternarGrupoNav(g, true));
   if (!no || no.dataset.aberto === String(abrir)) return;
+  // Abrir Intimações abre também os tribunais com mais de um sistema (subitens de subitens).
+  if (abrir && no.dataset.grupoNav === 'intimacoes') $$('.grupo-menu', no).forEach(g => alternarGrupoNav(g, true));
   no.dataset.aberto = String(abrir);
-  const botao = $(':scope > .linha-nav > .expandir', no);
-  const rotulo = botao.getAttribute('aria-label').replace(/^(Expandir|Recolher) /, '');
-  botao.setAttribute('aria-label', (abrir ? 'Recolher ' : 'Expandir ') + rotulo);
-  $(':scope > .linha-nav > [data-grupo]', no)?.setAttribute('aria-expanded', String(abrir));
+  $(':scope > .linha-nav > .item-nav', no)?.setAttribute('aria-expanded', String(abrir));
 }
 
 document.addEventListener('click', (e) => {
-  const seta = e.target.closest('[data-expandir]');
-  const grupo = !seta && e.target.closest('.painel-nav [data-grupo]');
-  if (seta || grupo) {
-    e.preventDefault();
-    const no = (seta || grupo).closest('[data-grupo-nav]');
-    // Painel só com ícones: o item Intimações (que não abre página) mostra o painel inteiro, com os tribunais.
-    if (grupo && grupo.dataset.p && painelSoIcones()) {
-      mostrarPainelInteiro();
-      alternarGrupoNav(no, true);
-      return;
-    }
-    alternarGrupoNav(no);
-    return;
+  // Clicar no item com submenu abre e recolhe a lista embaixo dele. O item do Chat é link: abre e também
+  // vai para a página, então ali o clique sempre abre (recolher fica para o item Intimações e o menu).
+  const abridor = e.target.closest('.painel-nav .item-nav[aria-expanded]');
+  if (abridor) {
+    const no = abridor.closest('[data-grupo-nav]');
+    const ehLink = !!abridor.getAttribute('href');
+    if (!ehLink) e.preventDefault();
+    // Painel só com ícones: não há onde mostrar a lista; o item abre o painel inteiro e a lista com ele.
+    const soIcones = painelSoIcones();
+    if (soIcones) mostrarPainelInteiro();
+    alternarGrupoNav(no, soIcones || ehLink ? true : undefined);
+    if (!ehLink) return;
   }
   // Janela estreita: o painel aberto cobre o cabeçalho (e o botão que o abriu); um clique fora dele o fecha.
   const corpoAberto = $('.corpo-janela.painel-aberto');
   if (corpoAberto && !e.target.closest('.painel-nav, [data-nav=painel]')) corpoAberto.classList.remove('painel-aberto');
-  if (e.target.closest('.cabecalho-app [data-nav=painel]')) {
+  if (e.target.closest('[data-nav=painel]')) {
     // Janela estreita: o painel (escondido ou só com ícones) abre por cima do conteúdo. Larga: recolhe aos ícones.
     const corpo = $('.corpo-janela');
     const estreita = PAINEL_SOBREPOSTO.matches;
     const chave = estreita ? 'painel-aberto' : 'painel-recolhido';
     corpo.classList.toggle(chave);
     if (!estreita) localStorage.setItem('viajud_nav_recolhido', corpo.classList.contains(chave) ? '1' : '');
+    atualizarBotaoRecolher();
   }
-  // No celular o painel abre por cima do conteúdo e fecha ao escolher um item.
-  if (e.target.closest('.painel-nav a')) $('.corpo-janela')?.classList.remove('painel-aberto');
+  // No celular o painel abre por cima do conteúdo e fecha ao escolher um item; na árvore, o item que abre um
+  // submenu mantém o painel aberto, para a pessoa escolher o subitem logo abaixo.
+  if (e.target.closest('.painel-nav a') && !abridor) $('.corpo-janela')?.classList.remove('painel-aberto');
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   const corpo = $('.corpo-janela.painel-aberto');
-  if (e.key !== 'Escape' || !corpo || document.querySelector('dialog[open]')) return;
+  if (!corpo) return;
   corpo.classList.remove('painel-aberto');
   $('.cabecalho-app [data-nav=painel]')?.focus();
 });
@@ -841,11 +886,26 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// Topo do painel de navegação: a marca do app (com o painel recolhido, só o monograma), que leva à página inicial.
+function marcaNavegacao() {
+  return `<a class="marca-nav" href="#chat" title="Viajud · página inicial" aria-label="Viajud, página inicial">${monograma()}
+    <span class="rotulo-nav"><strong>Viajud</strong><small>Intimações e peças</small></span></a>`;
+}
+
+// Pé do painel de navegação: a versão e o fuso dos horários (antes numa barra de status embaixo do
+// conteúdo) e, à direita, o botão que recolhe o painel aos ícones — como no drawer do Firebase.
 function rodape() {
-  // Barra de status da sessão.
-  return `<footer class="rodape barra-status"><div>
-    <span>Viajud${S.versao ? ' ' + esc(S.versao) : ''}</span><span class="espaco"></span><span>Horários de Brasília</span>
-  </div></footer>`;
+  return `<footer class="pe-nav"><span class="rotulo-nav">Viajud${S.versao ? ' ' + esc(S.versao) : ''} · Horários de Brasília</span>
+    <button type="button" class="btn-icone peq recolher-nav" data-nav="painel">${icone('chevron-left')}</button></footer>`;
+}
+
+// O rótulo do botão diz o que o clique faz (e muda junto com o painel).
+function atualizarBotaoRecolher() {
+  const botao = $('.recolher-nav');
+  if (!botao) return;
+  const texto = painelSoIcones() ? 'Expandir o painel' : 'Recolher o painel';
+  botao.title = texto;
+  botao.setAttribute('aria-label', texto);
 }
 
 function tituloPagina(titulo, descricao = '', acao = '') {
@@ -922,6 +982,7 @@ async function iniciar() {
   if (!e.tem_usuario) return telaEntrada('setup');
   if (!e.usuario) return telaEntrada('login');
   S.eu = e.usuario;
+  if (Array.isArray(e.sistemas)) SISTEMAS_ATIVOS = new Set(e.sistemas);
   montarCasca();
   rota();
   if (typeof carregarRecentesChat === 'function') carregarRecentesChat();      // conversas recentes no menu
@@ -1004,6 +1065,7 @@ function telaEntrada(modo) {
             SISTEMAS_INFO[s].tribunal} · 1º grau</small></span>${icone('open-in-new')}</a>`).join('')}
       </aside>
     </div>`;
+  atualizarBotaoRecolher();
   ligarAtalhoConteudo();
   const form = $('#form-entrada');
   if (!TELA_ESTREITA.matches) $('input', form).focus({ preventScroll: true });
@@ -1027,10 +1089,10 @@ function telaEntrada(modo) {
 function montarCasca() {
   const recolhido = localStorage.getItem('viajud_nav_recolhido') ? ' painel-recolhido' : '';
   $('#app').innerHTML = `<a class="pular" href="#principal">Pular para o conteúdo</a><div class="corpo-janela${recolhido}">
-      <nav class="painel-nav nav" aria-label="Menu principal">${painelNavegacao()}</nav>
+      <nav class="painel-nav nav" aria-label="Menu principal">${marcaNavegacao()}<div class="itens-nav">${painelNavegacao()}</div>${rodape()}</nav>
       <div class="coluna-app">${cabecalho()}
         <div class="area-rolagem" id="area-rolagem"><div class="area-trabalho largura">
-          <main class="principal" id="principal" tabindex="-1"></main></div></div>${rodape()}
+          <main class="principal" id="principal" tabindex="-1"></main></div></div>
       </div>
     </div>`;
   ligarAtalhoConteudo();
@@ -1052,9 +1114,9 @@ function marcarModulo(id) {
     if (a.dataset.p === id) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  // Só a lista do módulo aberto fica expandida: ao trocar de página, a do módulo anterior recolhe.
+  $$('.itens-nav > [data-grupo-nav]').forEach(no => alternarGrupoNav(no, no.dataset.grupoNav === id));
   marcarSubmenus();
-  // O painel expande só o módulo ativo; os demais recolhem.
-  $$('.painel-nav > [data-grupo-nav]').forEach(no => alternarGrupoNav(no, no.dataset.grupoNav === id));
 }
 
 // Destaca, nas listas suspensas, a seção que está na tela.
@@ -1222,7 +1284,7 @@ function selecionavel(i) {
 const limparProgresso = (t) => String(t || '').replace(/^(?:Projudi|eproc)(?: \([^)]*\))?(?: [\d.-]+)?: */, '');
 const temPeca = (i) => (i.arquivos || []).some(a => a.tipo === 'peca_pdf' || a.tipo === 'peca_docx');
 
-// Símbolos do sprite de ícones do aplicativo (desenhos Lucide; os cadeados são o lock e o lock-open).
+// Símbolos do sprite de ícones do aplicativo (Material Symbols; os cadeados são o lock e o lock_open).
 const ACOES_PROCESSO = {
   gerar: 'file-document-edit-outline', analisar: 'text-box-search-outline', coletar: 'file-document-plus-outline',
   protocolar: 'file-sign', renunciar: 'calendar-remove-outline', zip: 'download-outline', copiar: 'content-copy',
@@ -1546,6 +1608,7 @@ function renderFila() {
     if (el) {
       const totais = origensDaMesa(s).map(o => S.listas[o]?.total).filter(n => n != null);
       el.textContent = totais.length ? totais.reduce((a, b) => a + b, 0) : '';
+      el.classList.toggle('zero', el.textContent === '0');
     }
   }
   // Tribunal com subitens: a soma dos sistemas que já têm contagem.
@@ -1554,6 +1617,7 @@ function renderFila() {
     if (!el) continue;
     const totais = t.sistemas.flatMap(origensDaMesa).map(s => S.listas[s]?.total).filter(n => n != null);
     el.textContent = totais.length ? totais.reduce((a, b) => a + b, 0) : '';
+    el.classList.toggle('zero', el.textContent === '0');
   }
   const { estado, ocupado, nav } = estadoDaLista();
   const faixa = $('#estado-lista');
@@ -2875,7 +2939,7 @@ function renderCalcForm() {
       <label class="campo"><span>Devedor (opcional)</span><input type="text" data-c="devedor" value="${esc(c.devedor)}"></label>
     </div></div></div>
 
-    <div class="cartao"><div class="cab"><h2>Parcelas</h2><div class="espaco"></div><button class="btn peq" data-calc="add-parcela">+ Parcela</button></div><div class="corpo">
+    <div class="cartao"><div class="cab"><h2>Parcelas</h2><div class="espaco"></div><button class="btn peq" data-calc="add-parcela">${icone('plus')}Parcela</button></div><div class="corpo">
       <table class="tab-editavel"><thead><tr><th>Descrição</th><th>Valor (R$)</th><th>Data-base da correção</th><th>Juros desde</th><th></th><th></th></tr></thead>
       <tbody>${c.parcelas.map((p, i) => `<tr>
         <td class="desc" data-rot="Descrição"><input type="text" aria-label="Descrição da parcela ${i + 1}" data-p="${i}" data-k="descricao" value="${esc(p.descricao)}" placeholder="Ex.: Valor da condenação"></td>
@@ -2887,7 +2951,7 @@ function renderCalcForm() {
       <p class="ajuda" style="margin:8px 0 0">Juros desde: citação, vencimento, evento danoso ou trânsito em julgado, conforme o título.</p>
     </div></div>
 
-    <div class="cartao"><div class="cab"><h2>Abatimentos</h2><div class="espaco"></div><button class="btn peq" data-calc="add-abat">+ Pagamento</button></div><div class="corpo">
+    <div class="cartao"><div class="cab"><h2>Abatimentos</h2><div class="espaco"></div><button class="btn peq" data-calc="add-abat">${icone('plus')}Pagamento</button></div><div class="corpo">
       ${c.abatimentos.length ? `<table class="tab-editavel"><thead><tr><th>Descrição</th><th>Valor (R$)</th><th>Data</th><th></th></tr></thead>
       <tbody>${c.abatimentos.map((a, i) => `<tr>
         <td class="desc" data-rot="Descrição"><input type="text" aria-label="Descrição do pagamento ${i + 1}" data-a="${i}" data-k="descricao" value="${esc(a.descricao)}" placeholder="Ex.: Depósito judicial"></td>
@@ -2904,8 +2968,8 @@ function renderCalcForm() {
       </div>
       <div class="linha fim">
         <button class="btn" data-calc="limpar">Limpar</button>
-        <button class="btn" data-calc="documento">Gerar demonstrativo (PDF e DOCX)</button>
-        <button class="btn primario" data-calc="calcular">Calcular</button>
+        <button class="btn" data-calc="documento">${icone('download-outline')}Gerar demonstrativo (PDF e DOCX)</button>
+        <button class="btn primario" data-calc="calcular">${icone('calculator-variant-outline')}Calcular</button>
       </div></div></div>`;
   const f = $('#calc-form');
   f.oninput = f.onchange = (e) => {
@@ -3151,7 +3215,7 @@ const tituloAreaConfig = (chave) => {
 
 let atualizarIAConfig = () => {};
 
-// Barra lateral secundária (o SidebarNav das configurações do shadcn): as seções da página, com a atual destacada.
+// Barra lateral secundária das configurações: as seções da página, com a atual destacada.
 function navConfig() {
   return areasConfig().filter(a => !a.pai).map(a => `<a class="item-secundario" href="#configuracoes/${a.chave}" data-area-nav="${a.chave}">
     ${icone(ICONES_CONFIG[a.chave] || 'cog-outline')}<span>${esc(a.nome)}</span></a>`).join('');
@@ -3190,6 +3254,7 @@ async function paginaConfig() {
     const dados = await GET('/api/config');
     if (!cfg.isConnected) return;
     S.config = dados;
+    atualizarSistemasAtivos(SISTEMAS.filter(s => dados.sistemas?.[s]?.configurado));
     if (!areasConfig().some(a => a.chave === S.abaConfig)) S.abaConfig = 'tribunais';
     renderConfig();
   } catch (e) {
